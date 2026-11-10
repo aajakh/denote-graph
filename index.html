@@ -1,0 +1,1433 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Denote graph</title>
+<script>/*DENOTE_GRAPH_CONFIG*/</script>
+<!-- The graph library (vendor/force-graph/force-graph.min.js) is put
+     here by Emacs when it writes the page, so the page needs no network. -->
+<!--DENOTE_GRAPH_LIBRARY-->
+<style>
+  :root {
+    --bg: #fbfaf7; --panel: #ffffffee; --border: #dedbd2; --text: #24231f;
+    --muted: #77736a; --link: #b9b5aa; --link-hi: #5b574d; --dim: 0.12;
+    --accent: #c2410c; --missing: #a8a397; --ok: #15803d; --bad: #b91c1c;
+    --code-bg: #f1efe9;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #17171a; --panel: #222226ee; --border: #36363c; --text: #e8e6e1;
+      --muted: #9a978f; --link: #45454c; --link-hi: #c9c6bd; --dim: 0.16;
+      --accent: #fb923c; --missing: #6b6962; --ok: #4ade80; --bad: #f87171;
+      --code-bg: #2b2b30;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+    font: 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; overflow: hidden; }
+  #graph { position: fixed; inset: 0; }
+  #panel { position: fixed; top: 12px; left: 12px; width: 290px; max-height: calc(100% - 24px);
+    display: flex; flex-direction: column; gap: 10px; padding: 12px;
+    background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+    backdrop-filter: blur(6px); box-shadow: 0 2px 12px #0000001a; }
+  #panel header { display: flex; align-items: center; justify-content: space-between; }
+  #panel h1 { font-size: 14px; margin: 0; font-weight: 600; letter-spacing: .01em; }
+  #status { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; }
+  #status .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+  #status.ok .dot { background: var(--ok); }
+  #status.bad .dot { background: var(--bad); }
+  #search { width: 100%; padding: 6px 9px; border-radius: 6px; border: 1px solid var(--border);
+    background: transparent; color: var(--text); font: inherit; }
+  #search:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  #search-help { color: var(--muted); font-size: 12px; margin-top: -4px; line-height: 1.45; }
+  #search-help:empty { display: none; }
+  #search-help code { font: 11.5px ui-monospace, "Cascadia Mono", Consolas, Menlo, monospace;
+    color: var(--text); background: var(--code-bg); padding: 0 3px; border-radius: 3px; }
+  #search-help .bad { color: var(--bad); }
+  .row { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; }
+  .row label { display: flex; align-items: center; gap: 5px; cursor: pointer; user-select: none; }
+  .row select { font: inherit; color: var(--text); background: transparent;
+    border: 1px solid var(--border); border-radius: 4px; padding: 1px 2px; }
+  .section-title { font-size: 11px; text-transform: uppercase; letter-spacing: .06em;
+    color: var(--muted); display: flex; justify-content: space-between; }
+  .section-title button { all: unset; cursor: pointer; text-transform: none; letter-spacing: 0;
+    color: var(--accent); }
+  #keywords { display: flex; flex-wrap: wrap; gap: 5px; }
+  #panel > * { flex-shrink: 0; }   /* the panel scrolls; its sections never get squeezed */
+  .chip { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px;
+    border: 1px solid var(--border); border-radius: 999px; cursor: pointer; user-select: none;
+    font-size: 12px; background: transparent; color: var(--text); font-family: inherit; }
+  .chip .sw { width: 8px; height: 8px; border-radius: 50%; }
+  .chip .n { color: var(--muted); font-size: 11px; }
+  .chip.on { border-color: var(--text); box-shadow: inset 0 0 0 1px var(--text); }
+  #counts, #hint { color: var(--muted); font-size: 12px; }
+  #panel { overflow-y: auto; }
+  #details { display: flex; flex-direction: column; gap: 6px; padding-top: 10px;
+    border-top: 1px solid var(--border); }
+  #d-title { font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+  #d-meta { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+  #d-kws { display: flex; flex-wrap: wrap; gap: 4px; }
+  #d-kws .chip { cursor: default; padding: 1px 7px; }
+  .d-list-title { font-size: 11px; text-transform: uppercase; letter-spacing: .06em;
+    color: var(--muted); margin-top: 4px; }
+  .d-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+  .d-list button { all: unset; cursor: pointer; display: flex; align-items: center; gap: 6px;
+    padding: 2px 4px; border-radius: 4px; width: 100%; box-sizing: border-box; }
+  .d-list button:hover { background: var(--border); }
+  .d-list button:focus-visible { outline: 2px solid var(--accent); }
+  .d-list .sw { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+  .d-list .hidden-note { color: var(--muted); }
+  .d-empty { color: var(--muted); font-size: 12px; }
+  #toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%);
+    padding: 8px 14px; border-radius: 8px; background: var(--text); color: var(--bg);
+    opacity: 0; transition: opacity .2s; pointer-events: none; max-width: 90%; }
+  #toast.show { opacity: .92; }
+  #noscript { position: fixed; inset: 0; display: grid; place-items: center; color: var(--muted);
+    padding: 24px; text-align: center; font-size: 15px; }
+  [hidden] { display: none !important; }
+
+  /* Reading panel: the selected note's text */
+  #reader { position: fixed; top: 12px; right: 12px; bottom: 12px; width: min(460px, 38vw);
+    display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--border);
+    border-radius: 10px; backdrop-filter: blur(6px); box-shadow: 0 2px 12px #0000001a; }
+  #reader header { display: flex; align-items: flex-start; gap: 10px; padding: 14px 16px 10px;
+    border-bottom: 1px solid var(--border); }
+  #r-heading { flex: 1; min-width: 0; }
+  #r-title { margin: 0; font-size: 17px; font-weight: 650; line-height: 1.3; overflow-wrap: anywhere; }
+  #r-meta { color: var(--muted); font-size: 12px; margin-top: 3px; }
+  #r-close { all: unset; cursor: pointer; font-size: 20px; line-height: 1; color: var(--muted);
+    padding: 2px 6px; border-radius: 4px; }
+  #r-close:hover { background: var(--border); color: var(--text); }
+  #r-close:focus-visible { outline: 2px solid var(--accent); }
+  #r-body { overflow-y: auto; padding: 4px 18px 18px; font-size: 14px; line-height: 1.6;
+    overflow-wrap: break-word; }
+  #r-body .status-msg { color: var(--muted); padding: 14px 0; }
+  #r-body .notice { color: var(--muted); font-size: 12px; border-top: 1px solid var(--border);
+    margin-top: 16px; padding-top: 8px; }
+  #r-body h3, #r-body h4, #r-body h5, #r-body h6 { line-height: 1.3; margin: 1.2em 0 .4em; }
+  #r-body h3 { font-size: 17px; } #r-body h4 { font-size: 15.5px; } #r-body h5, #r-body h6 { font-size: 14px; }
+  #r-body p { margin: .6em 0; }
+  #r-body ul, #r-body ol { margin: .5em 0; padding-left: 1.4em; }
+  #r-body li { margin: .15em 0; }
+  #r-body li.task { list-style: none; margin-left: -1.2em; }
+  #r-body .box { display: inline-block; width: 1.1em; }
+  #r-body code { font: 12.5px/1.4 ui-monospace, "Cascadia Mono", Consolas, Menlo, monospace;
+    background: var(--code-bg); padding: 1px 4px; border-radius: 3px; }
+  #r-body pre { background: var(--code-bg); padding: 10px 12px; border-radius: 6px; overflow-x: auto; }
+  #r-body pre code { background: none; padding: 0; white-space: pre; }
+  #r-body blockquote { margin: .6em 0; padding: 0 0 0 12px; border-left: 3px solid var(--border); color: var(--muted); }
+  #r-body hr { border: none; border-top: 1px solid var(--border); margin: 1em 0; }
+  #r-body .table-wrap { overflow-x: auto; }
+  #r-body table { border-collapse: collapse; font-size: 13px; margin: .6em 0; }
+  #r-body th, #r-body td { border: 1px solid var(--border); padding: 3px 8px; text-align: left; }
+  #r-body th { background: var(--code-bg); }
+  #r-body .tag { font-size: 11px; font-weight: 400; color: var(--muted); border: 1px solid var(--border);
+    border-radius: 999px; padding: 0 6px; vertical-align: middle; }
+  #r-body .todo { font-size: 11px; font-weight: 700; color: var(--accent); border: 1px solid currentColor;
+    border-radius: 3px; padding: 0 4px; vertical-align: middle; }
+  #r-body .todo.done { color: var(--ok); }
+  #r-body a { color: var(--accent); text-decoration: none; border-bottom: 1px solid transparent; }
+  #r-body a:hover { border-bottom-color: currentColor; }
+  #r-body a.note-link { font-weight: 550; }
+  #r-body a.note-link.missing { color: var(--muted); text-decoration: line-through; cursor: default; }
+  #r-body .other-link { color: var(--muted); border-bottom: 1px dotted var(--muted); }
+  #r-body .image-ref { color: var(--muted); font-style: italic; }
+  #r-body .plain-text { white-space: pre-wrap; padding-top: 10px; }
+  #r-body .plain-code { white-space: pre-wrap; padding-top: 10px;
+    font: 12.5px/1.55 ui-monospace, "Cascadia Mono", Consolas, Menlo, monospace; }
+  #r-body .verse { white-space: pre-wrap; font-style: italic; }
+  #r-body .center { white-space: pre-wrap; text-align: center; }
+
+  @media (max-width: 820px) {
+    #reader { top: auto; left: 12px; width: auto; height: 48%; }
+    #panel { max-height: calc(52% - 36px); }
+  }
+  @media (max-width: 520px) { #panel { width: auto; right: 12px; max-height: calc(52% - 36px); } }
+</style>
+</head>
+<body>
+<div id="graph"></div>
+<div id="noscript" hidden></div>
+
+<aside id="panel">
+  <header>
+    <h1>Denote graph</h1>
+    <div id="status"><span class="dot"></span><span id="status-text">connecting…</span></div>
+  </header>
+  <input id="search" type="search" placeholder="Search   -title  _keyword  !not   ( / )" autocomplete="off"
+         spellcheck="false" aria-describedby="search-help">
+  <div id="search-help" aria-live="polite"></div>
+  <div class="row">
+    <label title="Show only notes near the selected note"><input type="checkbox" id="local"> Local
+      <select id="depth"><option>1</option><option selected>2</option><option>3</option></select></label>
+    <label title="Links to notes that have no file"><input type="checkbox" id="missing" checked> Missing</label>
+    <label><input type="checkbox" id="labels" checked> Labels</label>
+  </div>
+  <div class="section-title"><span>Keywords</span><button id="clear-kw" hidden>clear</button></div>
+  <div id="keywords"></div>
+  <div id="counts"></div>
+  <section id="details" hidden>
+    <div class="section-title"><span>Selected note</span><button id="clear-sel">clear</button></div>
+    <div id="d-title"></div>
+    <div id="d-meta"></div>
+    <div id="d-kws"></div>
+    <div class="d-list-title" id="d-out-title"></div>
+    <ul class="d-list" id="d-out"></ul>
+    <div class="d-list-title" id="d-in-title"></div>
+    <ul class="d-list" id="d-in"></ul>
+  </section>
+  <div id="hint">Click a note to select it and read it. Click empty space or press Esc to clear.</div>
+</aside>
+<aside id="reader" hidden aria-label="Note text">
+  <header>
+    <div id="r-heading"><h2 id="r-title"></h2><div id="r-meta"></div></div>
+    <button id="r-close" title="Close (the note stays selected)" aria-label="Close">×</button>
+  </header>
+  <div id="r-body"></div>
+</aside>
+<div id="toast"></div>
+
+<script>
+"use strict";
+// ---- Note text: rendering -----------------------------------------------------
+// Turns the text of a note into DOM nodes.  Org and Markdown get headings,
+// lists, emphasis, code, quotes, tables and links; everything else is shown
+// as written.  Note text is only ever inserted with textContent / text nodes,
+// never as HTML, so a note cannot inject markup or scripts into the page.
+
+const NoteRender = (() => {
+  const el = (tag, cls, text) => {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined) e.textContent = text;
+    return e;
+  };
+
+  // -- Front matter (title and keywords are already shown above the text) --
+  function stripFrontMatter(format, text) {
+    const lines = text.split("\n");
+    if (format === "org") {
+      let i = 0;
+      while (i < lines.length && (/^#\+[\w-]+:/i.test(lines[i]) || lines[i].trim() === "")) i++;
+      return lines.slice(i).join("\n");
+    }
+    if (format === "markdown") {
+      const fence = lines[0] && lines[0].trim();
+      if (fence === "---" || fence === "+++") {
+        const end = lines.findIndex((l, k) => k > 0 && l.trim() === fence);
+        if (end > 0) return lines.slice(end + 1).join("\n").replace(/^\s*\n/, "");
+      }
+      return text;
+    }
+    if (format === "text") {
+      // Denote plain-text notes: "key: value" lines, then a line of dashes.
+      if (/^\w+\s*:/.test(lines[0] || "")) {
+        const end = lines.findIndex((l, k) => k < 15 && /^-{10,}\s*$/.test(l));
+        if (end > 0) return lines.slice(end + 1).join("\n").replace(/^\s*\n/, "");
+      }
+      return text;
+    }
+    return text;
+  }
+
+  // -- Links ----------------------------------------------------------------
+  const DENOTE_ID = /^denote:(\d{8}T\d{6})(?:::.*)?$/;
+  const SAFE_URL = /^(https?:\/\/|mailto:)[^\s<>"]+$/i;
+
+  function linkNode(target, desc, ctx) {
+    const d = DENOTE_ID.exec(target);
+    if (d) {
+      const id = d[1];
+      const n = ctx.nodes.get(id);
+      const a = el("a", "note-link" + (!n || n.missing ? " missing" : ""));
+      a.href = "#";
+      a.textContent = desc || (n && !n.missing ? n.title : id);
+      a.title = !n || n.missing ? `No note has the identifier ${id}` : `Select “${n.title}” in the graph`;
+      a.addEventListener("click", (e) => { e.preventDefault(); if (n && !n.missing) ctx.onNoteLink(id); });
+      return a;
+    }
+    if (SAFE_URL.test(target)) {
+      const a = el("a", "web-link", desc || target);
+      a.href = target; a.target = "_blank"; a.rel = "noopener noreferrer";
+      a.title = target;
+      return a;
+    }
+    // Other link types (file:, id:, attachments...) cannot be followed here.
+    const s = el("span", "other-link", desc || target);
+    s.title = target;
+    return s;
+  }
+
+  // -- Inline markup ----------------------------------------------------------
+  // Each rule: [regex with a capture layout, handler(match) -> Node].
+  // The earliest match wins; text between matches stays plain.
+  function inlineRules(dialect, ctx) {
+    const rec = (s) => inline(s, dialect, ctx);
+    const wrap = (tag, cls) => (inner) => { const e = el(tag, cls); e.append(rec(inner)); return e; };
+    const code = (s) => el("code", null, s);
+    if (dialect === "org") {
+      const pre = "(^|[\\s(\"'{\\[-])", post = "(?=$|[\\s\\-.,:!?;'\")}\\]])";
+      const emph = (ch) => new RegExp(pre + "\\" + ch + "([^\\s" + ch + "](?:[^" + ch + "]*?[^\\s" + ch + "])?)\\" + ch + post);
+      return [
+        [/\[\[([^\]]+)\]\[([^\]]+)\]\]/, (m) => linkNode(m[1], m[2], ctx)],
+        [/\[\[([^\]]+)\]\]/, (m) => linkNode(m[1], null, ctx)],
+        [/\bhttps?:\/\/[^\s<>\]"]+[^\s<>\]".,;:!?)]/, (m) => linkNode(m[0], null, ctx)],
+        [emph("="), (m) => [m[1], code(m[2])]],
+        [emph("~"), (m) => [m[1], code(m[2])]],
+        [emph("*"), (m) => [m[1], wrap("strong")(m[2])]],
+        [emph("/"), (m) => [m[1], wrap("em")(m[2])]],
+        [emph("_"), (m) => [m[1], wrap("u")(m[2])]],
+        [emph("+"), (m) => [m[1], wrap("s")(m[2])]],
+      ];
+    }
+    if (dialect === "md") {
+      return [
+        [/`([^`]+)`/, (m) => code(m[1])],
+        [/!\[([^\]]*)\]\(([^)\s]+)[^)]*\)/, (m) => el("span", "image-ref", `[image: ${m[1] || m[2]}]`)],
+        [/\[([^\]]+)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/, (m) => linkNode(m[2], m[1], ctx)],
+        [/\[\[(denote:[^\]]+)\](?:\[([^\]]+)\])?\]/, (m) => linkNode(m[1], m[2], ctx)],
+        [/<(https?:\/\/[^>\s]+)>/, (m) => linkNode(m[1], null, ctx)],
+        [/\bhttps?:\/\/[^\s<>)"]+[^\s<>)".,;:!?]/, (m) => linkNode(m[0], null, ctx)],
+        [/\*\*(?=\S)([\s\S]*?\S)\*\*/, (m) => wrap("strong")(m[1])],
+        [/__(?=\S)([\s\S]*?\S)__/, (m) => wrap("strong")(m[1])],
+        [/~~(?=\S)([\s\S]*?\S)~~/, (m) => wrap("s")(m[1])],
+        [/(^|[^\w*])\*(?=\S)([^*]*?\S)\*(?![\w*])/, (m) => [m[1], wrap("em")(m[2])]],
+        [/(^|[^\w_])_(?=\S)([^_]*?\S)_(?![\w_])/, (m) => [m[1], wrap("em")(m[2])]],
+      ];
+    }
+    // Plain text: only Denote links are recognised (and web addresses).
+    return [
+      [/\[\[(denote:[^\]]+)\]\[([^\]]+)\]\]/, (m) => linkNode(m[1], m[2], ctx)],
+      [/\[\[(denote:[^\]]+)\]\]/, (m) => linkNode(m[1], null, ctx)],
+      [/\[([^\]]+)\]\((denote:[^)\s]+)\)/, (m) => linkNode(m[2], m[1], ctx)],
+      [/\bhttps?:\/\/[^\s<>\]")]+[^\s<>\]").,;:!?]/, (m) => linkNode(m[0], null, ctx)],
+    ];
+  }
+
+  function inline(text, dialect, ctx) {
+    const frag = document.createDocumentFragment();
+    const rules = inlineRules(dialect, ctx);
+    let rest = text;
+    while (rest) {
+      let best = null;
+      for (const [re, fn] of rules) {
+        const m = re.exec(rest);
+        if (m && (!best || m.index < best.m.index)) best = { m, fn };
+      }
+      if (!best) { frag.append(rest); break; }
+      if (best.m.index > 0) frag.append(rest.slice(0, best.m.index));
+      const out = best.fn(best.m);
+      for (const piece of [].concat(out)) if (piece !== "" && piece != null) frag.append(piece);
+      rest = rest.slice(best.m.index + best.m[0].length);
+    }
+    return frag;
+  }
+
+  // -- Blocks -------------------------------------------------------------------
+  const isBlank = (l) => l.trim() === "";
+
+  function listMarker(line, dialect) {
+    const re = dialect === "org"
+      ? /^(\s*)([-+]|\d+[.)]|\s+\*)\s+(.*)$/
+      : /^(\s*)([-*+]|\d+[.)])\s+(.*)$/;
+    const m = re.exec(line);
+    if (!m) return null;
+    if (dialect === "org" && m[2].trim() === "*" && m[1] === "") return null; // a heading, not a list
+    return { indent: m[1].length + (m[2].startsWith(" ") ? m[2].length - 1 : 0),
+             ordered: /\d/.test(m[2]), text: m[3] };
+  }
+
+  function heading(line, dialect) {
+    const m = dialect === "org" ? /^(\*+)\s+(.*)$/.exec(line) : /^(#{1,6})\s+(.*?)\s*#*\s*$/.exec(line);
+    if (!m) return null;
+    let text = m[2], tags = [];
+    if (dialect === "org") {
+      const t = /\s+(:[\w@#%:]+:)\s*$/.exec(text);
+      if (t) { tags = t[1].split(":").filter(Boolean); text = text.slice(0, t.index); }
+    }
+    return { level: m[1].length, text, tags };
+  }
+
+  function table(lines, dialect, ctx) {
+    const rows = lines.filter((l) => !/^\s*\|[\s\-:+|]*\|?\s*$/.test(l) || !/-/.test(l));
+    const hasHeader = lines.length > 1 && /^\s*\|[\s\-:+|]*-[\s\-:+|]*\|?\s*$/.test(lines[1]);
+    const t = el("table");
+    rows.forEach((l, i) => {
+      const cells = l.trim().replace(/^\|/, "").replace(/\|$/, "").split("|");
+      const tr = el("tr");
+      for (const c of cells) {
+        const td = el(hasHeader && i === 0 ? "th" : "td");
+        td.append(inline(c.trim(), dialect, ctx));
+        tr.append(td);
+      }
+      t.append(tr);
+    });
+    const wrapDiv = el("div", "table-wrap"); wrapDiv.append(t);
+    return wrapDiv;
+  }
+
+  function list(lines, dialect, ctx) {
+    // Build nested lists from indentation.
+    const root = { children: [], indent: -1 };
+    const stack = [root];
+    let last = null;
+    for (const line of lines) {
+      const m = listMarker(line, dialect);
+      if (!m) { if (last) last.text += " " + line.trim(); continue; }
+      while (stack.length > 1 && m.indent <= stack[stack.length - 1].indent) stack.pop();
+      const parent = stack[stack.length - 1];
+      const item = { text: m.text, ordered: m.ordered, indent: m.indent, children: [] };
+      parent.children.push(item);
+      stack.push(item);
+      last = item;
+    }
+    // Items at one level form separate lists when they switch between
+    // bullets and numbers.
+    const build = (items) => {
+      const frag = document.createDocumentFragment();
+      let ul = null;
+      for (const it of items) {
+        if (!ul || (ul.tagName === "OL") !== it.ordered) {
+          ul = el(it.ordered ? "ol" : "ul"); frag.append(ul);
+        }
+        const li = el("li");
+        let text = it.text;
+        const box = /^\[([ xX-])\]\s+/.exec(text);
+        if (box) {
+          li.className = "task";
+          li.append(el("span", "box", box[1] === " " ? "☐" : box[1] === "-" ? "◪" : "☑"), " ");
+          text = text.slice(box[0].length);
+        }
+        const dl = dialect === "org" ? /^(.*?)\s+::\s+(.*)$/.exec(text) : null;
+        if (dl) { const b = el("strong"); b.append(inline(dl[1], dialect, ctx)); li.append(b, " — ", inline(dl[2], dialect, ctx)); }
+        else li.append(inline(text, dialect, ctx));
+        if (it.children.length) li.append(build(it.children));
+        ul.append(li);
+      }
+      return frag;
+    };
+    return build(root.children);
+  }
+
+  function blocks(text, dialect, ctx) {
+    const out = document.createDocumentFragment();
+    const lines = text.split("\n");
+    let i = 0;
+    const para = [];
+    const flush = () => {
+      if (!para.length) return;
+      const p = el("p");
+      p.append(inline(para.join(" ").replace(/\s+/g, " ").trim(), dialect, ctx));
+      out.append(p); para.length = 0;
+    };
+    while (i < lines.length) {
+      const line = lines[i];
+      // Fenced / delimited blocks
+      const mdFence = dialect === "md" && /^\s*(```+|~~~+)\s*([\w+-]*)/.exec(line);
+      const orgBlock = dialect === "org" && /^\s*#\+begin_(\w+)(.*)$/i.exec(line);
+      if (mdFence || orgBlock) {
+        flush();
+        const close = mdFence
+          ? (l) => l.trim().startsWith(mdFence[1].trim()[0].repeat(3))
+          : (l) => new RegExp("^\\s*#\\+end_" + orgBlock[1] + "\\b", "i").test(l);
+        const body = [];
+        i++;
+        while (i < lines.length && !close(lines[i])) body.push(lines[i++]);
+        i++;
+        const kind = orgBlock ? orgBlock[1].toLowerCase() : "src";
+        if (kind === "quote") {
+          const q = el("blockquote"); q.append(blocks(body.join("\n"), dialect, ctx)); out.append(q);
+        } else if (kind === "verse" || kind === "center") {
+          const p = el("p", kind); p.append(inline(body.join("\n"), dialect, ctx)); out.append(p);
+        } else if (kind === "comment") {
+          // not shown
+        } else {
+          const lang = mdFence ? mdFence[2] : (orgBlock[2] || "").trim().split(/\s+/)[0];
+          const pre = el("pre"); const c = el("code", null, body.join("\n"));
+          if (lang) pre.dataset.lang = lang;
+          pre.append(c); out.append(pre);
+        }
+        continue;
+      }
+      if (isBlank(line)) { flush(); i++; continue; }
+      if (dialect === "org") {
+        if (/^\s*:[\w-]+:\s*$/.test(line)) {           // drawer, e.g. :PROPERTIES: ... :END:
+          flush(); i++;
+          while (i < lines.length && !/^\s*:END:\s*$/i.test(lines[i])) i++;
+          i++; continue;
+        }
+        if (/^\s*#\+[\w-]+:/.test(line) || /^\s*#(\s|$)/.test(line)) { flush(); i++; continue; } // keywords, comments
+        if (/^-{5,}\s*$/.test(line)) { flush(); out.append(el("hr")); i++; continue; }
+        if (/^\s*:\s/.test(line) || /^\s*:$/.test(line)) {  // fixed-width lines
+          flush(); const body = [];
+          while (i < lines.length && /^\s*:(\s|$)/.test(lines[i])) body.push(lines[i++].replace(/^\s*:\s?/, ""));
+          const pre = el("pre"); pre.append(el("code", null, body.join("\n"))); out.append(pre); continue;
+        }
+      } else {
+        if (/^\s{0,3}([-*_])(\s*\1){2,}\s*$/.test(line)) { flush(); out.append(el("hr")); i++; continue; }
+        if (/^\s{0,3}>/.test(line)) {
+          flush(); const body = [];
+          while (i < lines.length && /^\s{0,3}>/.test(lines[i])) body.push(lines[i++].replace(/^\s{0,3}>\s?/, ""));
+          const q = el("blockquote"); q.append(blocks(body.join("\n"), dialect, ctx)); out.append(q); continue;
+        }
+        if (/^( {4}|\t)/.test(line) && !para.length) {  // indented code
+          const body = [];
+          while (i < lines.length && (/^( {4}|\t)/.test(lines[i]) || isBlank(lines[i]))) body.push(lines[i++].replace(/^( {4}|\t)/, ""));
+          const pre = el("pre"); pre.append(el("code", null, body.join("\n").replace(/\n+$/, ""))); out.append(pre); continue;
+        }
+      }
+      const h = heading(line, dialect);
+      if (h) {
+        flush();
+        const e = el("h" + Math.min(h.level + 2, 6));
+        let htext = h.text;
+        const kw = dialect === "org" && /^(TODO|NEXT|WAIT(?:ING)?|HOLD|DONE|CANCEL(?:L?ED)?)\s+/.exec(htext);
+        if (kw) {
+          e.append(el("span", "todo" + (/^(DONE|CANCEL)/.test(kw[1]) ? " done" : ""), kw[1]), " ");
+          htext = htext.slice(kw[0].length);
+        }
+        e.append(inline(htext, dialect, ctx));
+        for (const t of h.tags) e.append(" ", el("span", "tag", t));
+        out.append(e); i++; continue;
+      }
+      if (/^\s*\|/.test(line)) {
+        flush(); const body = [];
+        while (i < lines.length && /^\s*\|/.test(lines[i])) body.push(lines[i++]);
+        out.append(table(body, dialect, ctx)); continue;
+      }
+      if (listMarker(line, dialect)) {
+        flush(); const body = [];
+        const baseIndent = listMarker(line, dialect).indent;
+        while (i < lines.length) {
+          const l = lines[i];
+          if (isBlank(l)) {
+            // A blank line ends the list unless the next line continues it.
+            const next = lines[i + 1];
+            if (next !== undefined && (listMarker(next, dialect) || /^\s+\S/.test(next)) &&
+                (listMarker(next, dialect)?.indent ?? 99) >= baseIndent) { i++; continue; }
+            break;
+          }
+          if (!listMarker(l, dialect) && !/^\s+\S/.test(l)) break;
+          body.push(l); i++;
+        }
+        out.append(list(body, dialect, ctx)); continue;
+      }
+      para.push(line); i++;
+    }
+    flush();
+    return out;
+  }
+
+  // -- Entry point ----------------------------------------------------------------
+  // format: "org", "markdown", "text" (Denote plain text) or "plain" (any other file)
+  // ctx: { nodes: Map(id -> node), onNoteLink(id) }
+  function render(format, text, ctx) {
+    const body = stripFrontMatter(format, text.replace(/\r\n?/g, "\n"));
+    if (format === "org") return blocks(body, "org", ctx);
+    if (format === "markdown") return blocks(body, "md", ctx);
+    const pre = el("div", format === "text" ? "plain-text" : "plain-code");
+    pre.append(inline(body, "plain", ctx));
+    const frag = document.createDocumentFragment(); frag.append(pre);
+    return frag;
+  }
+
+  return { render, stripFrontMatter };
+})();
+
+// ---- Search: orderless patterns + Denote file-name markers ---------------------
+// The search box works like the orderless completion style in Emacs, extended
+// with the markers of Denote's file names.
+//
+// Components are separated by spaces (write "\ " for a real space).  Every
+// component must match, in any order.
+//
+// Denote markers choose where a component looks (at its start):
+//   word        anywhere: title, keywords, signature, identifier, file name
+//   -word       title: a word starting with "word"; -two-words is a phrase
+//   _word       keywords: a keyword starting with "word"
+//   =word       signature, starting with "word"   (=1=a as in file names)
+//   @word       identifier, starting with "word"
+// Markers chain as in a file name ("-bread_cooking") and may be doubled.
+//
+// Orderless affixes choose how it matches (at the start or the end, as in
+// orderless's `orderless-affix-dispatch'):
+//   (none)      literal or regular expression        (orderless's default)
+//   !word       must NOT match                       (orderless-not)
+//   ~word       letters in order, gaps allowed       (orderless-flex)
+//   ,word       initials of words, in order          (orderless-initialism)
+//   ^word       starts with                          (orderless-literal-prefix)
+//   word=       literal only, no regexp              (orderless-literal; at the
+//               end only, because a leading = is the Denote signature marker)
+//   %word       ignore accents (always on here)      (char-fold)
+// "!" combines with the others: "!~xyz", "!_cooking", "_cooking!".
+//
+// Regular expressions use JavaScript syntax; the Emacs forms \( \) \| \{ \}
+// \< \> \_< \_> \` \' and [[:alpha:]]-style classes are translated.
+// Smart case: a component with an uppercase letter is case-sensitive.
+// Accents are always ignored.
+
+const DenoteQuery = (() => {
+  const stripAccents = (s) => String(s).normalize("NFD").replace(/\p{M}/gu, "");
+  const fold = (s) => stripAccents(s).toLowerCase();
+  // Title words as Denote would slug them: apostrophes dropped, split on
+  // anything that is not a letter or digit.
+  const splitWords = (s) => s.replace(/['’‘`]/g, "").split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  const titleWords = (title) => splitWords(fold(title));
+  const FIELDS = { "-": "title", "_": "keyword", "=": "signature", "@": "identifier" };
+  const STYLE_PREFIX = { "~": "flex", ",": "initialism", "^": "prefix", "%": "default" };
+  const STYLE_SUFFIX = { "~": "flex", ",": "initialism", "^": "prefix", "%": "default", "=": "literal" };
+  const REGEXP_CHARS = /[.*+?^$()[\]{}|\\]/;
+
+  // ---- Splitting ------------------------------------------------------------
+  // Split on spaces; "\ " is a literal space (orderless-escapable-split).
+  function components(query) {
+    const out = [];
+    let cur = "";
+    for (let i = 0; i < query.length; i++) {
+      const c = query[i];
+      if (c === "\\" && query[i + 1] === " ") { cur += " "; i++; }
+      else if (c === "\\" && query[i + 1] === "\\") { cur += "\\\\"; i++; }
+      else if (/\s/.test(c)) { if (cur) out.push(cur); cur = ""; }
+      else cur += c;
+    }
+    if (cur) out.push(cur);
+    return out;
+  }
+
+  // ---- Emacs regexp -> JavaScript ----------------------------------------------
+  const POSIX = { alpha: "\\p{L}", alnum: "\\p{L}\\p{N}", digit: "0-9", upper: "\\p{Lu}", lower: "\\p{Ll}",
+                  space: "\\s", blank: " \\t", word: "\\w", punct: "\\p{P}", xdigit: "0-9A-Fa-f" };
+  // Emacs word and symbol boundaries.  In Emacs, "-" and "_" are part of
+  // symbols but not of words, so \_<war\_> does not match inside
+  // "versus-war__x", while \<war\> does.
+  const W = "\\p{L}\\p{N}", S = "\\p{L}\\p{N}_\\-+*/&|<>=";
+  const BOUNDS = { "<": `(?<![${W}])(?=[${W}])`, ">": `(?<=[${W}])(?![${W}])`,
+                   "_<": `(?<![${S}])(?=[${S}])`, "_>": `(?<=[${S}])(?![${S}])` };
+  function emacsToJs(re) {
+    let out = "", inClass = false;
+    for (let i = 0; i < re.length; i++) {
+      const c = re[i], d = re[i + 1];
+      if (inClass) {
+        const posix = /^\[:(\w+):\]/.exec(re.slice(i));
+        if (posix && POSIX[posix[1]]) { out += POSIX[posix[1]]; i += posix[0].length - 1; continue; }
+        if (c === "]" && !out.endsWith("[") && !out.endsWith("[^")) inClass = false;
+        out += c === "\\" ? "\\\\" : c;   // backslash is literal inside Emacs brackets
+        continue;
+      }
+      if (c === "[") { inClass = true; out += c; if (d === "]") { out += "\\]"; i++; } continue; }
+      if (c === "\\") {
+        if ("()|{}".includes(d)) { out += d; i++; continue; }          // \( -> (
+        if (d === "<" || d === ">") { out += BOUNDS[d]; i++; continue; }
+        if (d === "_" && (re[i + 2] === "<" || re[i + 2] === ">")) { out += BOUNDS["_" + re[i + 2]]; i += 2; continue; }
+        if (d === "`") { out += "^"; i++; continue; }
+        if (d === "'") { out += "$"; i++; continue; }
+        if (d === "s" && re[i + 2] === "-") { out += "\\s"; i += 2; continue; }
+        out += c + (d ?? ""); i++; continue;
+      }
+      if ("(){}|".includes(c)) { out += "\\" + c; continue; }         // ( -> \( (literal in Emacs)
+      out += c;
+    }
+    return out;
+  }
+  // Accept both Emacs and JavaScript syntax: Emacs forms (\( \| ...) are
+  // translated; if the pattern has none, it is used as JavaScript.
+  function compileRegexp(src, caseSensitive) {
+    const emacsy = /\\[()|{}<>`']|\\_[<>]|\\s-|\[\[:\w+:\]/.test(src);
+    const js = emacsy ? emacsToJs(src) : src;
+    for (const flags of ["u", ""]) {
+      try { return new RegExp(js, flags + (caseSensitive ? "" : "i")); } catch { /* try next */ }
+    }
+    return null;
+  }
+
+  // ---- Parsing ------------------------------------------------------------------
+  // Peel orderless affixes off a component body: "!" (anywhere outside) and
+  // one style character at the start or the end.
+  function peel(body, allowLeadingStyle = true) {
+    let negate = false, style = "default";
+    for (let k = 0; k < 2; k++) {
+      if (body.length > 1 && body.startsWith("!")) { negate = !negate; body = body.slice(1); continue; }
+      if (body.length > 1 && body.endsWith("!")) { negate = !negate; body = body.slice(0, -1); continue; }
+    }
+    if (allowLeadingStyle && body.length > 1 && STYLE_PREFIX[body[0]]) { style = STYLE_PREFIX[body[0]]; body = body.slice(1); }
+    else if (body.length > 1 && STYLE_SUFFIX[body[body.length - 1]]) { style = STYLE_SUFFIX[body[body.length - 1]]; body = body.slice(0, -1); }
+    if (body.length > 1 && body.endsWith("!")) { negate = !negate; body = body.slice(0, -1); }
+    return { negate, style, body };
+  }
+
+  function makeTerm(field, rawBody, negate, problems, marker) {
+    const p = peel(rawBody, true);
+    const neg = negate !== p.negate;
+    let body = p.body;
+    if (!body || /^[!~,^%=]$/.test(body)) { problems.push(marker || body || "!"); return null; }
+    const caseSensitive = /\p{Lu}/u.test(stripAccents(body));
+    const term = { field, style: p.style, negate: neg, caseSensitive, raw: body };
+    term.text = caseSensitive ? stripAccents(body) : fold(body);
+    if (p.style === "default" && REGEXP_CHARS.test(body)) {
+      term.regexp = compileRegexp(stripAccents(body), caseSensitive);
+      if (!term.regexp) term.badRegexp = true;
+    }
+    if (field === "title" && p.style === "default") term.words = [term.text];
+    if (field === "signature") term.text = term.text.replace(/=/g, "");
+    return term;
+  }
+
+  function parseComponent(comp, terms, problems) {
+    // A leading "!" applies to the whole component, Denote marker included.
+    let negate = false;
+    if (comp.length > 1 && comp[0] === "!") { negate = true; comp = comp.slice(1); }
+    if (comp.length > 1 && comp.endsWith("!") && /^[-_=@]/.test(comp)) { negate = !negate; comp = comp.slice(0, -1); }
+    if (!/^[-_=@]/.test(comp)) {
+      const t = makeTerm("any", comp, negate, problems);
+      if (t) terms.push(t);
+      return;
+    }
+    // Denote segments: a marker (single or doubled) and the text up to the
+    // next marker.  A trailing "=" is the orderless literal suffix, not a
+    // signature marker.
+    let literalSuffix = false;
+    if (comp.length > 2 && comp.endsWith("=") && !comp.endsWith("==")) { literalSuffix = true; comp = comp.slice(0, -1); }
+    const re = /([-_=@])\1?([^-_=@]*)/g;
+    const segs = [];
+    let m;
+    while ((m = re.exec(comp))) segs.push({ marker: m[1], text: m[2], single: m[0].length === 1 + m[2].length });
+    let last = null;
+    const local = [];
+    segs.forEach((s, i) => {
+      const field = FIELDS[s.marker];
+      let text = s.text;
+      if (literalSuffix && i === segs.length - 1) text += "=";
+      // A single marker right after a plain term of the same kind continues
+      // it, as in a file name: -reading-list (title words), =1=a (signature).
+      if (last && s.single && last.field === field && last.style === "default" && !last.regexp &&
+          (field === "title" || field === "signature") && text && !/[!~,^%=]/.test(text)) {
+        const more = last.caseSensitive ? stripAccents(text) : fold(text);
+        if (field === "title") last.words.push(more); else last.text += more;
+        last.raw += s.marker + text;
+        return;
+      }
+      last = makeTerm(field, text, false, problems, s.marker);
+      if (last) local.push(last);
+    });
+    // "!" before a chained component negates it as a whole, as orderless
+    // does: !-bread_cooking means "not (bread in the title and cooking)".
+    if (negate && local.length > 1) terms.push({ field: "group", terms: local, negate: true });
+    else if (negate && local.length === 1) { local[0].negate = !local[0].negate; terms.push(local[0]); }
+    else terms.push(...local);
+  }
+
+  function parse(query) {
+    const terms = [], problems = [];
+    for (const comp of components(String(query).trim())) parseComponent(comp, terms, problems);
+    return { terms, problems };
+  }
+
+  // ---- Matching -------------------------------------------------------------------
+  const cache = new WeakMap();
+  function fields(n) {
+    const src = [n.title, n.keywords.join(","), n.signature || "", n.path || ""].join("\0");
+    let f = cache.get(n);
+    if (f && f.src === src) return f;
+    const sig = stripAccents(n.signature || "").replace(/=/g, "");
+    const file = n.path ? n.path.replace(/^.*[\\/]/, "") : n.id;
+    const titleCased = stripAccents(n.title);
+    f = { src,
+      // [case-insensitive, case-sensitive] variants
+      title: [fold(n.title), titleCased],
+      words: [splitWords(fold(n.title)), splitWords(titleCased)],
+      keywords: [n.keywords.map(fold), n.keywords.map(stripAccents)],
+      signature: [sig.toLowerCase(), sig],
+      id: [n.id.toLowerCase(), n.id],
+      file: [fold(file), stripAccents(file)] };
+    cache.set(n, f);
+    return f;
+  }
+
+  const flexIn = (s, pat) => { let j = 0; for (const ch of s) if (ch === pat[j] && ++j === pat.length) return true; return pat.length === 0; };
+  const initialsIn = (words, pat) => flexIn(words.map((w) => w[0]).join(""), pat);
+  function phraseIn(words, phrase) {
+    const k = phrase.length;
+    for (let i = 0; i + k <= words.length; i++) {
+      let ok = true;
+      for (let j = 0; j < k - 1 && ok; j++) ok = words[i + j] === phrase[j];
+      if (ok && words[i + k - 1].startsWith(phrase[k - 1])) return true;
+    }
+    return false;
+  }
+
+  // Does term T match a list of candidate strings?  DEFAULT says what the
+  // plain (no-affix) literal test is for this field.
+  function testStrings(t, strings, literal) {
+    switch (t.style) {
+      case "flex": return strings.some((s) => flexIn(s, t.text));
+      case "prefix": return strings.some((s) => s.startsWith(t.text));
+      case "literal": return strings.some((s) => s.includes(t.text));
+      default:
+        if (t.regexp && strings.some((s) => t.regexp.test(s))) return true;
+        return literal();
+    }
+  }
+
+  function termMatches(t, f) {
+    const c = t.caseSensitive ? 1 : 0;
+    let ok;
+    switch (t.field) {
+      case "group": ok = t.terms.every((x) => termMatches(x, f)); break;
+      case "title":
+        if (t.style === "initialism") ok = initialsIn(f.words[c], t.text);
+        else ok = testStrings(t, [f.title[c]], () => phraseIn(f.words[c], t.words || [t.text]));
+        break;
+      case "keyword":
+        if (t.style === "initialism") ok = initialsIn(f.keywords[c], t.text);
+        else ok = testStrings(t, f.keywords[c], () => f.keywords[c].some((k) => k.startsWith(t.text)));
+        break;
+      case "signature":
+        ok = t.style === "initialism" ? false
+           : testStrings(t, [f.signature[c]], () => f.signature[c].startsWith(t.text));
+        break;
+      case "identifier":
+        ok = t.style === "initialism" ? false
+           : testStrings(t, [f.id[c]], () => f.id[c].startsWith(t.text));
+        break;
+      default: {
+        const all = [f.title[c], ...f.keywords[c], f.signature[c], f.id[c], f.file[c]];
+        if (t.style === "initialism") ok = initialsIn([...f.words[c], ...f.keywords[c]], t.text);
+        else ok = testStrings(t, all, () => all.some((s) => s.includes(t.text)));
+      }
+    }
+    return t.negate ? !ok : ok;
+  }
+
+  // A component whose regexp does not compile is matched literally only,
+  // as orderless does; the help line says so.
+  function matches(n, parsed) {
+    if (!parsed.terms.length) return false;
+    const f = fields(n);
+    return parsed.terms.every((t) => termMatches(t, f));
+  }
+
+  // ---- Describing ---------------------------------------------------------------------
+  const WHERE = { any: "anywhere", title: "in the title", keyword: "in a keyword",
+                  signature: "in the signature", identifier: "in the identifier" };
+  function describeTerm(t) {
+    const q = (s) => `“${s}”`;
+    if (t.field === "group") return `not (${t.terms.map(describeTerm).join(" and ")})`;
+    const what = t.field === "title" && t.words ? t.words.join(" ") : t.text;
+    let s;
+    switch (t.style) {
+      case "flex": s = `${q(what)} as flex ${WHERE[t.field]}`; break;
+      case "initialism": s = `initials ${q(what)} ${WHERE[t.field]}`; break;
+      case "prefix": s = `${t.field === "any" ? "something" : t.field === "keyword" ? "a keyword" : "the " + t.field} starting with ${q(what)}`; break;
+      case "literal": s = `${q(what)} literally ${WHERE[t.field]}`; break;
+      default:
+        if (t.regexp) s = `/${t.raw}/ ${WHERE[t.field]}`;
+        else if (t.badRegexp) s = `${q(t.raw)} ${WHERE[t.field]} (not a valid regexp, so matched literally)`;
+        else if (t.field === "any") s = `${q(what)} anywhere`;
+        else if (t.field === "title") s = `title ${q(what + "…")}`;
+        else s = `${t.field} ${q(what + "…")}`;
+    }
+    if (t.caseSensitive) s += " (case-sensitive)";
+    return (t.negate ? "not " : "") + s;
+  }
+  function describe(parsed) { return parsed.terms.map(describeTerm).join(" and "); }
+
+  return { parse, matches, describe, fold, titleWords, components, emacsToJs };
+})();
+
+const CONFIG = window.DENOTE_GRAPH_CONFIG || { port: 35921, token: "" };
+const PALETTE = ["#2f7ed8", "#e8743b", "#19a979", "#d64e8f", "#8e6cc9",
+                 "#c79a1e", "#0aa3b5", "#b0533c", "#5c8f2f", "#7a7fd6"];
+
+// ---- State ---------------------------------------------------------------
+const state = {
+  nodes: new Map(),        // id -> node object (force-graph keeps x/y on it)
+  links: [],               // [{s, t}] canonical links, by id
+  selected: null,          // id of the note selected in the page
+  hover: null,             // hovered node id
+  selectedKw: new Set(),
+  search: "",
+  query: { terms: [], problems: [] },   // the parsed search
+  kwColor: new Map(),      // keyword -> color
+  kwCount: new Map(),      // keyword -> number of notes
+  backlinks: new Map(),    // id -> number of incoming links
+  adjacency: new Map(),    // id -> Set of neighbor ids (both directions)
+  visible: new Set(),      // ids currently drawn
+  matches: new Set(),      // ids matching the search
+};
+const $ = (id) => document.getElementById(id);
+const opts = () => ({
+  local: $("local").checked,
+  depth: +$("depth").value, missing: $("missing").checked, labels: $("labels").checked,
+});
+const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+
+// ---- Derived data ----------------------------------------------------------
+function reindex() {
+  state.backlinks = new Map();
+  state.adjacency = new Map();
+  for (const id of state.nodes.keys()) state.adjacency.set(id, new Set());
+  for (const { s, t } of state.links) {
+    state.backlinks.set(t, (state.backlinks.get(t) || 0) + 1);
+    state.adjacency.get(s)?.add(t);
+    state.adjacency.get(t)?.add(s);
+  }
+  state.kwCount = new Map();
+  for (const n of state.nodes.values())
+    for (const k of n.keywords) state.kwCount.set(k, (state.kwCount.get(k) || 0) + 1);
+  // Most common keywords get the palette, in a stable order.
+  const ranked = [...state.kwCount.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  const old = state.kwColor;
+  state.kwColor = new Map();
+  const used = new Set();
+  for (const [k] of ranked) if (old.has(k) && state.kwColor.size < PALETTE.length) {
+    state.kwColor.set(k, old.get(k)); used.add(old.get(k));
+  }
+  const free = PALETTE.filter((c) => !used.has(c));
+  for (const [k] of ranked) {
+    if (state.kwColor.has(k) || !free.length) continue;
+    state.kwColor.set(k, free.shift());
+  }
+}
+
+function nodeColor(n) {
+  if (n.missing) return css("--missing");
+  let best = null;
+  for (const k of n.keywords)
+    if (state.kwColor.has(k) && (!best || state.kwCount.get(k) > state.kwCount.get(best))) best = k;
+  return best ? state.kwColor.get(best) : css("--muted");
+}
+
+// A note is shown only if it passes every filter.  Nothing is kept
+// because it is selected: if the selected note does not pass, the
+// selection is cleared.  The Local view then works inside what remains.
+function passesFilters(n) {
+  if (!opts().missing && n.missing) return false;
+  if (state.selectedKw.size && !n.keywords.some((k) => state.selectedKw.has(k))) return false;
+  return true;
+}
+
+function computeVisible() {
+  const o = opts();
+  const base = new Set([...state.nodes.values()].filter(passesFilters).map((n) => n.id));
+  if (state.selected && !base.has(state.selected)) state.selected = null;
+  if (o.local && state.selected) {
+    const seen = new Set([state.selected]);
+    let frontier = [state.selected];
+    for (let d = 0; d < o.depth; d++) {
+      const next = [];
+      for (const id of frontier)
+        for (const m of state.adjacency.get(id) || [])
+          if (base.has(m) && !seen.has(m)) { seen.add(m); next.push(m); }
+      frontier = next;
+    }
+    state.visible = seen;
+  } else {
+    state.visible = base;
+  }
+}
+
+function computeMatches() {
+  const parsed = DenoteQuery.parse(state.search);
+  state.query = parsed;
+  state.matches = new Set();
+  // Placeholders for missing notes are not notes, so the search skips them.
+  for (const n of state.nodes.values())
+    if (!n.missing && DenoteQuery.matches(n, parsed)) state.matches.add(n.id);
+  updateSearchHelp();
+}
+
+// Under the search box: the syntax while it is empty, otherwise how
+// the search was read and how many notes match.
+function updateSearchHelp() {
+  const box = $("search-help");
+  box.textContent = "";
+  const text = state.search.trim();
+  const add = (t, cls) => { const s = document.createElement(cls === "code" ? "code" : "span"); if (cls && cls !== "code") s.className = cls; s.textContent = t; box.append(s); };
+  if (!text) {
+    if (document.activeElement !== $("search")) return;
+    add("Words in any order, all must match; regexps work. Where: "); add("-title", "code"); add(" ");
+    add("_keyword", "code"); add(" "); add("=sig", "code"); add(" "); add("@id", "code");
+    add(". How: "); add("!not", "code"); add(" "); add("~flex", "code"); add(" ");
+    add(",initials", "code"); add(" "); add("^start", "code"); add(" "); add("literal=", "code");
+    add(". Example: "); add("-primer !_draft", "code"); add(".");
+    return;
+  }
+  const p = state.query;
+  if (p.terms.length) {
+    const n = state.matches.size;
+    const shown = [...state.matches].filter((id) => state.visible.has(id)).length;
+    add(`${DenoteQuery.describe(p)}: ${n ? n + (n === 1 ? " note" : " notes") : "no notes"}`);
+    if (n && shown < n) add(` (${shown} shown with the current filters)`);
+    add(".");
+  }
+  if (p.problems.length) {
+    add((p.terms.length ? " " : "") + `Type a word after ${[...new Set(p.problems)].join(" ")}.`, "bad");
+  }
+}
+
+// ---- Rendering -------------------------------------------------------------
+let Graph = null;
+let fitPending = false;   // frame the visible notes once the layout settles
+
+function render() {
+  computeVisible();
+  computeMatches();
+  const nodes = [...state.visible].map((id) => state.nodes.get(id));
+  const links = state.links
+    .filter(({ s, t }) => state.visible.has(s) && state.visible.has(t))
+    .map(({ s, t }) => ({ source: s, target: t }));
+  Graph.graphData({ nodes, links });
+  renderKeywords();
+  renderDetails();
+  updateCounts();
+}
+
+function updateCounts() {
+  const notes = [...state.nodes.values()].filter((n) => !n.missing).length;
+  $("counts").textContent = `${state.visible.size} shown · ${notes} notes · ${state.links.length} links` +
+    (opts().local && !state.selected ? " · select a note for the Local view" : "");
+}
+
+function noteButton(id) {
+  const n = state.nodes.get(id);
+  const li = document.createElement("li");
+  const b = document.createElement("button");
+  const sw = document.createElement("span");
+  sw.className = "sw"; sw.style.background = n ? nodeColor(n) : css("--missing");
+  const label = document.createElement("span");
+  label.textContent = !n ? id : n.missing ? `${id} (missing)` : n.title;
+  if (!state.visible.has(id)) {
+    label.className = "hidden-note";
+    b.title = "Hidden by the current filters";
+  }
+  b.append(sw, label);
+  b.onclick = () => select(id, true);
+  li.append(b);
+  return li;
+}
+
+function renderDetails() {
+  const id = state.selected, n = id && state.nodes.get(id);
+  updateReader();
+  $("details").hidden = !n;
+  if (!n) return;
+  $("d-title").textContent = n.missing ? "Missing note" : n.title;
+  const meta = [id];
+  if (n.signature) meta.push(`signature ${n.signature}`);
+  if (n.type) meta.push(n.type);
+  $("d-meta").textContent = n.missing ? `${id} · links point here, but no file has this identifier` : meta.join(" · ");
+  const kws = $("d-kws"); kws.textContent = "";
+  for (const k of n.keywords) {
+    const c = document.createElement("span"); c.className = "chip";
+    const sw = document.createElement("span"); sw.className = "sw";
+    sw.style.background = state.kwColor.get(k) || css("--muted");
+    const t = document.createElement("span"); t.textContent = k;
+    c.append(sw, t); kws.append(c);
+  }
+  const out = state.links.filter((l) => l.s === id).map((l) => l.t);
+  const inc = state.links.filter((l) => l.t === id).map((l) => l.s);
+  const byTitle = (a, b) => (state.nodes.get(a)?.title || a).localeCompare(state.nodes.get(b)?.title || b);
+  $("d-out-title").textContent = `Links to (${out.length})`;
+  $("d-in-title").textContent = `Linked from (${inc.length})`;
+  for (const [list, ids] of [["d-out", out], ["d-in", inc]]) {
+    const ul = $(list); ul.textContent = "";
+    if (!ids.length) {
+      const li = document.createElement("li"); li.className = "d-empty"; li.textContent = "none";
+      ul.append(li);
+    }
+    for (const x of ids.sort(byTitle)) ul.append(noteButton(x));
+  }
+}
+
+// Repaint without restarting the layout (setting an accessor marks the canvas dirty).
+function redraw() { if (Graph) Graph.nodeCanvasObject(drawNode); }
+
+function renderKeywords() {
+  const box = $("keywords");
+  box.textContent = "";
+  const sorted = [...state.kwCount.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  for (const [k, n] of sorted) {
+    const b = document.createElement("button");
+    b.className = "chip" + (state.selectedKw.has(k) ? " on" : "");
+    b.title = `Show only notes tagged ${k}`;
+    const sw = document.createElement("span");
+    sw.className = "sw"; sw.style.background = state.kwColor.get(k) || css("--muted");
+    const label = document.createElement("span"); label.textContent = k;
+    const count = document.createElement("span"); count.className = "n"; count.textContent = n;
+    b.append(sw, label, count);
+    b.onclick = () => {
+      state.selectedKw.has(k) ? state.selectedKw.delete(k) : state.selectedKw.add(k);
+      refilter();
+    };
+    box.append(b);
+  }
+  $("clear-kw").hidden = state.selectedKw.size === 0;
+}
+
+function radius(n) { return n.missing ? 2.5 : 3 + Math.sqrt(state.backlinks.get(n.id) || 0) * 1.6; }
+
+// The note whose neighborhood is lit: the hovered one, else the selected one.
+const activeId = () => state.hover || state.selected;
+
+function isHighlighted(id) {
+  const a = activeId();
+  if (a) return id === a || state.adjacency.get(a)?.has(id);
+  if (state.matches.size) return state.matches.has(id);
+  return true;
+}
+
+function drawNode(n, ctx, scale) {
+  const r = radius(n);
+  const lit = isHighlighted(n.id);
+  ctx.globalAlpha = lit ? 1 : +css("--dim");
+  ctx.beginPath();
+  ctx.arc(n.x, n.y, r, 0, 2 * Math.PI);
+  if (n.missing) {
+    ctx.setLineDash([1.5, 1.5]); ctx.lineWidth = 1 / Math.max(scale, 1) + 0.5;
+    ctx.strokeStyle = nodeColor(n); ctx.stroke(); ctx.setLineDash([]);
+  } else {
+    ctx.fillStyle = nodeColor(n); ctx.fill();
+  }
+  if (n.id === state.selected) {
+    ctx.beginPath(); ctx.arc(n.x, n.y, r + 3, 0, 2 * Math.PI);
+    ctx.lineWidth = 2; ctx.strokeStyle = css("--accent"); ctx.stroke();
+  }
+  const showLabel = opts().labels && lit &&
+    (scale > 1.8 || (activeId() && isHighlighted(n.id)) || state.matches.has(n.id));
+  if (showLabel) {
+    const size = Math.max(11 / scale, 2);
+    ctx.font = `${n.id === state.selected ? 600 : 400} ${size}px system-ui, sans-serif`;
+    ctx.textAlign = "center"; ctx.textBaseline = "top";
+    ctx.fillStyle = n.missing ? css("--muted") : css("--text");
+    ctx.fillText(n.missing ? "(missing)" : n.title, n.x, n.y + r + 2);
+  }
+  ctx.globalAlpha = 1;
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+function tooltip(n) {
+  if (n.missing) return `<b>Missing note</b><br>${escapeHtml(n.id)}<br>No file has this identifier.`;
+  const kws = n.keywords.length ? n.keywords.map(escapeHtml).join(", ") : "no keywords";
+  const sig = n.signature ? ` · ${escapeHtml(n.signature)}` : "";
+  return `<b>${escapeHtml(n.title)}</b><br>${kws}<br><span style="opacity:.7">${escapeHtml(n.id)}${sig} · ` +
+         `${state.backlinks.get(n.id) || 0} backlinks</span>`;
+}
+
+function showProblem(text) {
+  $("noscript").textContent = text;
+  $("noscript").hidden = false;
+  $("panel").hidden = true;
+}
+
+function initGraph() {
+  if (!window.DENOTE_GRAPH_CONFIG) {
+    showProblem("This file is the template for the graph page. Open the graph from Emacs with M-x denote-graph-open.");
+    return false;
+  }
+  if (typeof ForceGraph !== "function") {
+    showProblem("The graph library is missing from this page. Open the graph again from Emacs with M-x denote-graph-open.");
+    return false;
+  }
+  Graph = ForceGraph()($("graph"))
+    .backgroundColor(css("--bg"))
+    .nodeId("id")
+    .nodeVal((n) => radius(n) ** 2 / 16)
+    .nodeLabel(tooltip)
+    .nodeCanvasObject(drawNode)
+    .nodePointerAreaPaint((n, color, ctx) => {
+      ctx.fillStyle = color; ctx.beginPath();
+      ctx.arc(n.x, n.y, radius(n) + 2, 0, 2 * Math.PI); ctx.fill();
+    })
+    .linkColor((l) => (touchesActive(l) ? css("--link-hi") : css("--link")))
+    .linkWidth((l) => (touchesActive(l) ? 1.6 : 0.6))
+    .linkDirectionalArrowLength(3)
+    .linkDirectionalArrowRelPos(1)
+    .onNodeHover((n) => { state.hover = n ? n.id : null; $("graph").style.cursor = n ? "pointer" : ""; })
+    .onNodeClick((n) => select(n.id === state.selected ? null : n.id))
+    .onBackgroundClick(() => select(null))
+    .cooldownTicks(200)
+    .onEngineStop(() => { if (fitPending) { fitPending = false; Graph.zoomToFit(500, 60); } });
+  Graph.d3Force("charge").strength(-40).distanceMax(400);
+  Graph.d3Force("link").distance(30);
+  Graph.d3Force("gravity", gravity(0.06));
+  addEventListener("resize", () => Graph.width(innerWidth).height(innerHeight));
+  return true;
+}
+
+// Pull every note gently toward the center, so notes without links
+// stay near the rest instead of drifting off and shrinking the view.
+function gravity(strength) {
+  let nodes = [];
+  const force = (alpha) => {
+    for (const n of nodes) { n.vx -= n.x * strength * alpha; n.vy -= n.y * strength * alpha; }
+  };
+  force.initialize = (ns) => { nodes = ns; };
+  return force;
+}
+
+function touchesActive(l) {
+  const a = activeId();
+  if (!a) return false;
+  return (l.source.id ?? l.source) === a || (l.target.id ?? l.target) === a;
+}
+
+// Select note ID in the page (null clears).  A note hidden by the
+// current filters cannot be selected; clicking it in the side panel
+// clears the keyword filter first so it can be shown.
+function select(id, center = false) {
+  if (id && !state.nodes.has(id)) return;
+  if (id !== state.selected) reader.closedFor = null;   // a new selection reopens the text
+  let filtersChanged = false;
+  if (id && !passesFilters(state.nodes.get(id))) {
+    state.selectedKw.clear();
+    if (state.nodes.get(id).missing) $("missing").checked = true;
+    filtersChanged = true;
+  }
+  state.selected = id;
+  if (opts().local) refilter();
+  else if (filtersChanged) render();
+  else { renderDetails(); updateCounts(); redraw(); }   // same notes: repaint only, keep the layout
+  if (id && center && !opts().local) centerOn(id);
+  else if (id && !opts().local) setTimeout(() => { if (state.selected === id && underReader(id)) centerOn(id); }, 0);
+}
+
+// Is note ID drawn underneath the reading panel?
+function underReader(id) {
+  const n = state.nodes.get(id);
+  if (!n || n.x === undefined || $("reader").hidden) return false;
+  const p = Graph.graph2ScreenCoords(n.x, n.y), r = $("reader").getBoundingClientRect();
+  return p.x > r.left - 20 && p.x < r.right && p.y > r.top && p.y < r.bottom;
+}
+
+function centerOn(id, tries = 0) {
+  const n = state.nodes.get(id);
+  if (!n || !state.visible.has(id)) return;
+  if (n.x === undefined) { if (tries < 20) setTimeout(() => centerOn(id, tries + 1), 100); return; }
+  // Put the note in the middle of the area the panels leave free.
+  const k = Math.max(Graph.zoom(), 2.5);
+  const left = $("panel").hidden ? 0 : $("panel").getBoundingClientRect().right;
+  const r = $("reader").hidden ? null : $("reader").getBoundingClientRect();
+  const right = r && r.top < innerHeight / 2 ? r.left : innerWidth;   // side panel, not bottom sheet
+  const dx = (innerWidth / 2 - (left + right) / 2) / k;
+  if (Graph.zoom() < 2) Graph.zoom(2.5, 600);
+  Graph.centerAt(n.x + dx, n.y, 600);
+}
+
+// ---- Reading panel -----------------------------------------------------------
+const reader = {
+  shown: null,        // id whose text is in the panel
+  closedFor: null,    // id for which the user closed the panel
+  texts: new Map(),   // id -> note-text message from Emacs
+  pending: new Set(), // ids requested and not yet answered
+};
+
+const FORMAT_NAMES = { org: "Org", md: "Markdown", txt: "Plain text", typ: "Typst", tex: "LaTeX",
+                       gpg: "Encrypted", age: "Encrypted" };
+
+function send(msg) {
+  if (ws && ws.readyState === WebSocket.OPEN) { ws.send(JSON.stringify(msg)); return true; }
+  return false;
+}
+
+function readerMessage(text) {
+  const body = $("r-body"); body.textContent = "";
+  body.append(Object.assign(document.createElement("div"), { className: "status-msg", textContent: text }));
+}
+
+// Show the selected note's text, asking Emacs for it if needed.
+function updateReader() {
+  const id = state.selected;
+  const n = id && state.nodes.get(id);
+  if (!n || reader.closedFor === id) { $("reader").hidden = true; reader.shown = null; return; }
+  $("reader").hidden = false;
+  $("r-title").textContent = n.missing ? "Missing note" : n.title;
+  const kind = n.type ? (FORMAT_NAMES[n.type] || n.type.toUpperCase()) : "";
+  $("r-meta").textContent = n.missing ? id : [kind, id].filter(Boolean).join(" · ");
+  if (n.missing) { reader.shown = id; return readerMessage("Other notes link here, but no file has this identifier."); }
+  const msg = reader.texts.get(id);
+  if (!msg) {
+    if (reader.shown !== id || !reader.pending.has(id)) readerMessage("Loading…");
+    reader.shown = id;
+    if (!reader.pending.has(id)) {
+      if (send({ type: "note-text", id })) {
+        reader.pending.add(id);
+        setTimeout(() => {
+          if (reader.pending.has(id) && state.selected === id && !reader.texts.has(id))
+            readerMessage("Emacs did not send the text. If you updated denote-graph, restart Emacs and reopen the graph.");
+        }, 5000);
+      } else readerMessage("Not connected to Emacs.");
+    }
+    return;
+  }
+  if (reader.shown === id && $("r-body").dataset.rendered === id) return;   // already showing it
+  reader.shown = id;
+  showText(msg);
+}
+
+function showText(msg) {
+  const body = $("r-body");
+  body.textContent = "";
+  delete body.dataset.rendered;
+  switch (msg.format) {
+    case "encrypted": return readerMessage("This note is encrypted. Open it in Emacs to read it.");
+    case "binary": return readerMessage("This file is not text (for example a PDF or an image), so it cannot be shown here.");
+    case "unavailable": return readerMessage(msg.reason || "This note cannot be read.");
+  }
+  const text = msg.text || "";
+  if (!text.trim()) { readerMessage("This note is empty."); }
+  else {
+    body.append(NoteRender.render(msg.format, text, {
+      nodes: state.nodes,
+      onNoteLink: (id) => select(id, true),
+    }));
+  }
+  if (msg.truncated) {
+    body.append(Object.assign(document.createElement("div"), { className: "notice",
+      textContent: "This note is long; only its beginning is shown. Open it in Emacs to read the rest." }));
+  }
+  body.dataset.rendered = msg.id;
+  body.scrollTop = 0;
+}
+
+// Forget a note's text so it is fetched again (after it is saved in Emacs).
+function invalidateText(id) {
+  reader.texts.delete(id);
+  reader.pending.delete(id);
+  if ($("r-body").dataset.rendered === id) delete $("r-body").dataset.rendered;
+}
+
+// ---- Applying messages from Emacs ------------------------------------------
+function upsertNode(data) {
+  const old = state.nodes.get(data.id);
+  if (old) { Object.assign(old, data); return old; }
+  state.nodes.set(data.id, { ...data });
+  return state.nodes.get(data.id);
+}
+
+function placeNear(node, neighborIds) {
+  // Start a new node next to a neighbor, so it does not fly in from the origin.
+  for (const id of neighborIds) {
+    const m = state.nodes.get(id);
+    if (m && m.x !== undefined) { node.x = m.x + (Math.random() - .5) * 20; node.y = m.y + (Math.random() - .5) * 20; return; }
+  }
+}
+
+const handlers = {
+  graph(msg) {
+    const fresh = new Map();
+    for (const data of msg.data.nodes) {
+      const old = state.nodes.get(data.id);
+      fresh.set(data.id, old ? Object.assign(old, data) : { ...data });
+    }
+    state.nodes = fresh;
+    state.links = msg.data.links.map((l) => ({ s: l.source, t: l.target }));
+    // Files may have changed while the page was away: fetch texts again.
+    for (const id of [...reader.texts.keys()]) invalidateText(id);
+    reader.pending.clear();
+    reindex(); render();
+  },
+  "node-upsert"(msg) {
+    const isNew = !state.nodes.has(msg.node.id);
+    const node = upsertNode(msg.node);
+    for (const m of msg.missing) if (!state.nodes.has(m.id)) upsertNode(m);
+    state.links = state.links.filter((l) => l.s !== msg.node.id)
+      .concat(msg.links.map((l) => ({ s: l.source, t: l.target })));
+    if (isNew) placeNear(node, msg.links.map((l) => l.target));
+    invalidateText(msg.node.id);   // the note was saved: its text may have changed
+    reindex(); render();
+  },
+  "node-delete"(msg) {
+    state.nodes.delete(msg.id);
+    state.links = state.links.filter((l) => l.s !== msg.id && l.t !== msg.id);
+    if (state.selected === msg.id) state.selected = null;
+    reindex(); render();
+  },
+  "note-text"(msg) {
+    if (!msg.id) return;
+    reader.pending.delete(msg.id);
+    reader.texts.set(msg.id, msg);
+    if (state.selected === msg.id) { delete $("r-body").dataset.rendered; updateReader(); }
+  },
+  error(msg) { toast(msg.message); },
+};
+
+// ---- Connection --------------------------------------------------------------
+let ws = null, retry = 1000, gotGraph = false;
+
+function setStatus(kind, text) {
+  $("status").className = kind;
+  $("status-text").textContent = text;
+}
+
+function connect() {
+  gotGraph = false;
+  ws = new WebSocket(`ws://127.0.0.1:${CONFIG.port}`);
+  ws.onopen = () => { reader.pending.clear(); ws.send(JSON.stringify({ type: "hello", token: CONFIG.token })); };
+  ws.onmessage = (ev) => {
+    let msg;
+    try { msg = JSON.parse(ev.data); } catch { return; }
+    if (msg.type === "graph") { gotGraph = true; retry = 1000; setStatus("ok", "live"); }
+    handlers[msg.type]?.(msg);
+  };
+  ws.onclose = () => {
+    if (ws.everOpened && !gotGraph) {
+      setStatus("bad", "page is stale");
+      toast("Emacs restarted the graph server. Run M-x denote-graph-open again.", 8000);
+      return;
+    }
+    setStatus("bad", "reconnecting…");
+    setTimeout(connect, retry);
+    retry = Math.min(retry * 2, 10000);
+  };
+  ws.addEventListener("open", () => { ws.everOpened = true; });
+}
+
+// ---- UI wiring -------------------------------------------------------------
+let toastTimer = null;
+function toast(text, ms = 2200) {
+  const t = $("toast");
+  t.textContent = text; t.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove("show"), ms);
+}
+
+$("search").addEventListener("input", (e) => {
+  state.search = e.target.value; computeMatches(); updateCounts(); redraw();
+});
+$("search").addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && state.matches.size) {
+    const first = [...state.matches].find((id) => state.visible.has(id));
+    if (first) select(first, true);
+  }
+  if (e.key === "Escape") {
+    e.target.value = ""; state.search = ""; computeMatches(); updateCounts(); redraw(); e.target.blur();
+  }
+});
+$("search").addEventListener("focus", updateSearchHelp);
+$("search").addEventListener("blur", () => setTimeout(updateSearchHelp, 150));
+addEventListener("keydown", (e) => {
+  if (document.activeElement === $("search")) return;
+  if (e.key === "/") { e.preventDefault(); $("search").focus(); }
+  if (e.key === "Escape" && state.selected) select(null);
+});
+function refilter() {
+  fitPending = true; render();
+  setTimeout(() => Graph.zoomToFit(400, 60), 50);   // frame now; refine when the layout settles
+}
+for (const id of ["local", "depth", "missing"]) $(id).addEventListener("change", refilter);
+$("labels").addEventListener("change", redraw);
+$("clear-kw").addEventListener("click", () => { state.selectedKw.clear(); refilter(); });
+$("clear-sel").addEventListener("click", () => select(null));
+$("r-close").addEventListener("click", () => { reader.closedFor = state.selected; updateReader(); });
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
+  if (Graph) { Graph.backgroundColor(css("--bg")); renderKeywords(); redraw(); }
+});
+
+if (initGraph()) connect();
+</script>
+</body>
+</html>
