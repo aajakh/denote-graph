@@ -6,7 +6,7 @@
 ;; Maintainer: AAjakh
 ;; URL: https://github.com/aajakh/denote-graph
 ;; Version: 0.1.0
-;; Package-Requires: ((emacs "28.1") (denote "4.2") (websocket "1.15"))
+;; Package-Requires: ((emacs "28.1") (denote "4.3") (denote-data "0") (websocket "1.15"))
 ;; Keywords: hypermedia, outlines, files
 
 ;; This file is NOT part of GNU Emacs.
@@ -26,8 +26,8 @@
 
 ;;; Commentary:
 
-;; Views of the links between Denote notes, built on Denote's in-memory
-;; cache (`denote-data'):
+;; Views of the links between Denote notes, built on the in-memory
+;; cache of the denote-data package (`denote-data'):
 ;;
 ;; - A live graph in the browser, in the spirit of org-roam-ui:
 ;;   M-x denote-graph-open.

@@ -1,7 +1,8 @@
 # denote-graph
 
 Views of the links between your [Denote](https://protesilaos.com/emacs/denote)
-notes, built on Denote's in-memory cache:
+notes, built on the in-memory cache of
+[denote-data](https://github.com/protesilaos/denote-data):
 
 - **A live graph in the browser**, in the spirit of
   [org-roam-ui](https://github.com/org-roam/org-roam-ui). When you
@@ -14,10 +15,10 @@ notes, built on Denote's in-memory cache:
 ## Requirements
 
 - Emacs 28.1 or later.
-- Denote with the `denote-data` cache. The cache is on Denote's main
-  branch and not yet in a Denote release, so install Denote from its
-  repository (see below). If your Denote is too old, loading
-  denote-graph says so.
+- Denote 4.3 or later.
+- The [denote-data](https://github.com/protesilaos/denote-data)
+  package, which keeps Denote's data in memory. It is not in a package
+  archive yet, so install it from its repository (see below).
 - The [websocket](https://elpa.gnu.org/packages/websocket.html)
   package from GNU ELPA, for the browser graph.
 
@@ -26,7 +27,8 @@ notes, built on Denote's in-memory cache:
 First install the dependencies, once:
 
 ```
-M-x package-vc-install RET https://github.com/protesilaos/denote RET
+M-x package-install RET denote RET
+M-x package-vc-install RET https://github.com/protesilaos/denote-data RET
 M-x package-install RET websocket RET
 ```
 
@@ -66,8 +68,8 @@ Use this to work on the code, or to run a version you have changed.
    git clone https://github.com/aajakh/denote-graph.git
    ```
 
-2. Build it, from the clone's folder. This checks that Denote (with
-   its cache) and websocket are installed, then byte-compiles the
+2. Build it, from the clone's folder. This checks that Denote,
+   denote-data and websocket are installed, then byte-compiles the
    code. It works the same on Linux, macOS and Windows:
 
    ```
@@ -75,9 +77,9 @@ Use this to work on the code, or to run a version you have changed.
    emacs -Q --batch -l scripts/build.el
    ```
 
-   The build finds Denote and websocket among your installed packages
-   and stops with a clear message if either is missing or if your
-   Denote has no cache. If you keep them elsewhere, list their folders
+   The build finds Denote, denote-data and websocket among your
+   installed packages and stops with a clear message if one is
+   missing. If you keep them elsewhere, list their folders
    in the environment variable `DENOTE_GRAPH_LOAD_PATH` (separated by
    `:` on Linux and macOS, `;` on Windows).
 

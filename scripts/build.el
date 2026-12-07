@@ -24,7 +24,7 @@
 ;;
 ;;   emacs -Q --batch -l scripts/build.el
 ;;
-;; The dependencies, Denote and websocket, are found among your
+;; The dependencies, Denote, denote-data and websocket, are found among your
 ;; installed packages.  If you keep them elsewhere, list their folders
 ;; in the environment variable DENOTE_GRAPH_LOAD_PATH, separated like
 ;; PATH (":" on Linux and macOS, ";" on Windows).
@@ -60,12 +60,10 @@
   (denote-graph-build--fail
    "Denote is not installed.  Install it from its main branch:
   M-x package-vc-install RET https://github.com/protesilaos/denote RET"))
-(unless (boundp 'denote-data)
+(unless (require 'denote-data nil t)
   (denote-graph-build--fail
-   "the Denote found in %s has no `denote-data' cache.
-The cache is on Denote's main branch; install Denote from there:
-  M-x package-vc-install RET https://github.com/protesilaos/denote RET"
-   (file-name-directory (locate-library "denote"))))
+   "the denote-data package is not installed.  Install it with:
+  M-x package-vc-install RET https://github.com/protesilaos/denote-data RET"))
 (unless (require 'websocket nil t)
   (denote-graph-build--fail
    "the websocket package is not installed.  Install it from GNU ELPA:

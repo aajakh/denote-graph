@@ -23,9 +23,9 @@
 
 ;;; Commentary:
 
-;; The data layer of denote-graph.  It reads Denote's in-memory cache
-;; (`denote-data') and turns it into a graph: nodes, links, and a
-;; backlink index.  It knows nothing about how the graph is displayed,
+;; The data layer of denote-graph.  It reads the in-memory cache of the
+;; denote-data package (`denote-data') and turns it into a graph:
+;; nodes, links, and a backlink index.  It knows nothing about how the graph is displayed,
 ;; so the browser front end and any later Emacs canvas renderer can
 ;; both build on it.
 ;;
@@ -40,19 +40,10 @@
 ;;; Code:
 
 (require 'denote)
+(require 'denote-data)
 (require 'cl-lib)
 (require 'seq)
 (require 'subr-x)
-
-;; The cache this package reads is on Denote's main branch but not yet
-;; in a Denote release.  Say so plainly instead of failing later with
-;; an obscure error.
-(unless (and (boundp 'denote-data) (fboundp 'denote-data-write-all)
-             (fboundp 'denote-data-entry-links))
-  (error "Denote-graph needs a Denote that has the `denote-data' cache \
-\(currently only on Denote's main branch).  The Denote loaded from %s \
-does not have it"
-         (or (locate-library "denote") "an unknown place")))
 
 (defgroup denote-graph nil
   "Graph view of Denote notes."
@@ -69,10 +60,9 @@ differently.  If nil, those links are left out of the graph."
 (defun denote-graph--ensure-cache ()
   "Make sure `denote-data' is filled, building it if needed."
   (cond
-   ((and (boundp 'denote-data--write-all-asynchronous-process)
-         (process-live-p denote-data--write-all-asynchronous-process))
+   ((process-live-p denote-data-write-all-asynchronous-process)
     (user-error "The Denote cache is still being built; try again in a moment"))
-   ((or (not denote-data--write-all-called-p)
+   ((or (not denote-data-write-all-called-p)
         (zerop (hash-table-count denote-data)))
     (denote-data-write-all nil t))))
 
