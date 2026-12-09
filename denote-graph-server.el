@@ -43,6 +43,7 @@
 ;;; Code:
 
 (require 'denote-graph-core)
+(require 'denote-graph-sequence)
 (require 'websocket)
 
 (defconst denote-graph--directory
@@ -56,10 +57,10 @@
   :group 'denote-graph)
 
 (defcustom denote-graph-update-on-save t
-  "If non-nil, saving a note updates it in the cache and the graph.
-This calls `denote-data-write-entry' from `after-save-hook', as the
-docstring of `denote-data-update' suggests, so that links you add
-while editing appear in the graph when you save."
+  "If non-nil, changes to notes appear in the graph as they happen.
+`denote-data-mode' updates its cache when you save, rename or remove a
+note; with this option the graph follows, through
+`denote-data-after-change-functions'."
   :type 'boolean
   :group 'denote-graph)
 
@@ -84,10 +85,25 @@ while editing appear in the graph when you save."
             (websocket-send-text ws text)
           (setq denote-graph--clients (delq ws denote-graph--clients)))))))
 
+(defvar denote-graph--sequence-links nil
+  "The sequence links last sent to the pages.")
+
 (defun denote-graph--graph-message ()
   "Return the `graph' message for the whole graph."
-  `((type . "graph")
-    (data . ,(denote-graph-to-object (denote-graph-build)))))
+  (let ((data (denote-graph-to-object (denote-graph-build))))
+    (setq denote-graph--sequence-links (denote-graph-sequence-links))
+    `((type . "graph")
+      (data . ,(append data `((sequenceLinks . ,(denote-graph-sequence-links-object
+                                                  denote-graph--sequence-links))))))))
+
+(defun denote-graph--send-sequence-links ()
+  "Send the sequence links to every page if they changed."
+  (let ((links (denote-graph-sequence-links)))
+    (unless (equal links denote-graph--sequence-links)
+      (setq denote-graph--sequence-links links)
+      (denote-graph--broadcast
+       `((type . "sequence-links")
+         (links . ,(denote-graph-sequence-links-object links)))))))
 
 (defun denote-graph--link-json (link)
   "Return LINK, a (SOURCE . TARGET) pair, as an alist for JSON."
@@ -141,44 +157,27 @@ while editing appear in the graph when you save."
 
 ;;;; Live updates
 
-(defun denote-graph--after-save ()
-  "Update the saved note in the cache and the graph."
-  (when (and denote-graph-update-on-save buffer-file-name
-             (denote-file-is-in-denote-directory-p buffer-file-name)
-             (denote-file-has-denoted-filename-p buffer-file-name))
-    (let ((file buffer-file-name))
-      (denote-data-write-entry file)
-      (when-let* ((id (denote-retrieve-filename-identifier file)))
-        (denote-graph--send-update id)))))
-
-(defun denote-graph--after-new-note (_identifier _signature _title _keywords path)
-  "Add the note at PATH to the graph once Denote has finished creating it."
-  (run-at-time 0 nil #'denote-graph--refresh-file path))
-
-(defun denote-graph--after-rename (old-id id _title _keywords _signature path)
-  "Update the graph after a note was renamed from OLD-ID to ID at PATH."
-  (run-at-time 0 nil
-               (lambda ()
-                 (unless (equal old-id id)
-                   (remhash old-id denote-data)
-                   (denote-graph--broadcast `((type . "node-delete") (id . ,old-id))))
-                 (denote-graph--refresh-file path))))
-
-(defun denote-graph--refresh-file (path)
-  "Re-read the note at PATH into the cache and send it to the pages.
-Do nothing if the file does not exist yet, as with an unsaved new
-note; `denote-graph--after-save' picks it up later."
-  (when (and path (file-exists-p path))
-    (denote-data-write-entry path)
-    (when-let* ((id (denote-retrieve-filename-identifier path)))
-      (denote-graph--send-update id))))
+(defun denote-graph--after-change (id)
+  "Send the change of note ID in `denote-data' to every page.
+If ID is nil, all of `denote-data' changed, so send the whole graph.
+This is for `denote-data-after-change-functions'."
+  (when (and denote-graph-update-on-save denote-graph--clients)
+    (cond
+     ((null id)
+      (when denote-data-write-all-called-p
+        (denote-graph--broadcast (denote-graph--graph-message))))
+     ((denote-data-get id)
+      (denote-graph--send-update id)
+      (denote-graph--send-sequence-links))
+     (t
+      (denote-graph--broadcast `((type . "node-delete") (id . ,id)))
+      (denote-graph--send-sequence-links)))))
 
 (defun denote-graph--hooks (add)
   "Add our hooks if ADD is non-nil, else remove them."
-  (let ((fn (if add #'add-hook #'remove-hook)))
-    (funcall fn 'after-save-hook #'denote-graph--after-save)
-    (funcall fn 'denote-new-note-functions #'denote-graph--after-new-note)
-    (funcall fn 'denote-after-rename-functions #'denote-graph--after-rename)))
+  (if add
+      (add-hook 'denote-data-after-change-functions #'denote-graph--after-change)
+    (remove-hook 'denote-data-after-change-functions #'denote-graph--after-change)))
 
 ;;;; The page
 
@@ -258,7 +257,8 @@ loads nothing from the network."
   (setq denote-graph--server nil
         denote-graph--clients nil
         denote-graph--token nil
-        denote-graph--page nil))
+        denote-graph--page nil
+        denote-graph--sequence-links nil))
 
 ;;;###autoload
 (define-minor-mode denote-graph-mode
@@ -284,15 +284,16 @@ Use `denote-graph-open' to open the page."
 ;;;###autoload
 (defun denote-graph-refresh (&optional full)
   "Rebuild the graph and send it to every open page.
-With prefix argument FULL, clear the Denote cache and re-read all
-files first.  This drops entries for files that were deleted or
-that belong to a previous `denote-directory'."
+With prefix argument FULL, have `denote-data-write-all' read all files
+again first.  This drops entries for files that were deleted or that
+belong to a previous `denote-directory'."
   (interactive "P")
-  (when full
-    (clrhash denote-data)
-    (denote-data-write-all nil t))
-  (if denote-graph--clients
-      (denote-graph--broadcast (denote-graph--graph-message))
+  (cond
+   (full
+    (denote-data-write-all nil :force))
+   (denote-graph--clients
+    (denote-graph--broadcast (denote-graph--graph-message))))
+  (unless denote-graph--clients
     (message "No graph page is connected")))
 
 (provide 'denote-graph-server)

@@ -58,7 +58,23 @@ Emacs rebuilds it (for example after `denote-graph-refresh`).
 
 ```json
 {"type": "graph",
- "data": {"nodes": [ ... ], "links": [ ... ], "keywords": ["emacs", ...]}}
+ "data": {"nodes": [ ... ], "links": [ ... ], "keywords": ["emacs", ...],
+          "sequenceLinks": [{"source": "...", "target": "..."}]}}
+```
+
+`sequenceLinks` are the links of the denote-sequence package: `source`
+is the note with the parent sequence of the note `target` (from the
+file name signature, not from `denote:` links). The array is empty
+when denote-sequence is not installed.
+
+### `sequence-links`
+
+The sequence links changed, for example after a note was reparented.
+`links` replaces all sequence links.
+
+```json
+{"type": "sequence-links",
+ "links": [{"source": "...", "target": "..."}]}
 ```
 
 ### `node-upsert`

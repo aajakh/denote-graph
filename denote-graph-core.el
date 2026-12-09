@@ -58,13 +58,19 @@ differently.  If nil, those links are left out of the graph."
 ;;;; Cache access
 
 (defun denote-graph--ensure-cache ()
-  "Make sure `denote-data' is filled, building it if needed."
-  (cond
-   ((process-live-p denote-data-write-all-asynchronous-process)
-    (user-error "The Denote cache is still being built; try again in a moment"))
-   ((or (not denote-data-write-all-called-p)
-        (zerop (hash-table-count denote-data)))
-    (denote-data-write-all nil t))))
+  "Turn on `denote-data-mode' if needed and wait until `denote-data' is built.
+The mode builds the cache and keeps it current; this package only reads
+it."
+  (unless denote-data-mode
+    (denote-data-mode 1))
+  (unless denote-data-write-all-called-p
+    (message "Waiting for `denote-data-mode' to build the cache...")
+    (with-timeout (300 (user-error "The Denote cache took too long to build"))
+      (while (and denote-data-mode (not denote-data-write-all-called-p))
+        (accept-process-output nil 0.1)))
+    (unless denote-data-write-all-called-p
+      (user-error "The Denote cache could not be built; see the *Messages* buffer"))
+    (message "Waiting for `denote-data-mode' to build the cache...done")))
 
 (defun denote-graph--keywords (entry)
   "Return the keywords of cache ENTRY as a list of strings."

@@ -35,9 +35,13 @@
 ;;   M-x denote-graph-tree-browse, M-x denote-graph-tree-find.
 ;; - The same tree in a foldable buffer: M-x denote-graph-tree-view.
 ;;
+;; With the denote-sequence package, the graph also shows the links
+;; between notes in a sequence.
+;;
 ;; Loading this file loads the whole package:
 ;;
 ;;   denote-graph-core.el       the data layer: graph and tree of notes
+;;   denote-graph-sequence.el   the links of denote-sequence, if installed
 ;;   denote-graph-server.el     the live graph in the browser
 ;;   denote-graph-tree.el       the tree in the minibuffer
 ;;   denote-graph-tree-view.el  the tree in a foldable buffer
@@ -52,6 +56,7 @@
 ;;; Code:
 
 (require 'denote-graph-core)
+(require 'denote-graph-sequence)
 (require 'denote-graph-server)
 (require 'denote-graph-tree)
 (require 'denote-graph-tree-view)

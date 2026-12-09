@@ -12,6 +12,7 @@
   :root {
     --bg: #fbfaf7; --panel: #ffffffee; --border: #dedbd2; --text: #24231f;
     --muted: #77736a; --link: #b9b5aa; --link-hi: #5b574d; --dim: 0.12;
+    --seq: #0f766e; --seq-hi: #0b5952;
     --accent: #c2410c; --missing: #a8a397; --ok: #15803d; --bad: #b91c1c;
     --code-bg: #f1efe9;
   }
@@ -19,6 +20,7 @@
     :root {
       --bg: #17171a; --panel: #222226ee; --border: #36363c; --text: #e8e6e1;
       --muted: #9a978f; --link: #45454c; --link-hi: #c9c6bd; --dim: 0.16;
+      --seq: #2dd4bf; --seq-hi: #99f6e4;
       --accent: #fb923c; --missing: #6b6962; --ok: #4ade80; --bad: #f87171;
       --code-bg: #2b2b30;
     }
@@ -163,6 +165,8 @@
       <select id="depth"><option>1</option><option selected>2</option><option>3</option></select></label>
     <label title="Links to notes that have no file"><input type="checkbox" id="missing" checked> Missing</label>
     <label><input type="checkbox" id="labels" checked> Labels</label>
+    <label id="edges-control" title="Links between notes, links of denote-sequence, or both" hidden>Show
+      <select id="edges"><option value="links" selected>Links</option><option value="sequence">Sequences</option><option value="both">Both</option></select></label>
   </div>
   <div class="section-title"><span>Keywords</span><button id="clear-kw" hidden>clear</button></div>
   <div id="keywords"></div>
@@ -176,6 +180,12 @@
     <ul class="d-list" id="d-out"></ul>
     <div class="d-list-title" id="d-in-title"></div>
     <ul class="d-list" id="d-in"></ul>
+    <div id="d-seq" hidden>
+      <div class="d-list-title" id="d-seq-parent-title">Sequence parent</div>
+      <ul class="d-list" id="d-seq-parent"></ul>
+      <div class="d-list-title" id="d-seq-children-title"></div>
+      <ul class="d-list" id="d-seq-children"></ul>
+    </div>
   </section>
   <div id="hint">Click a note to select it and read it. Click empty space or press Esc to clear.</div>
 </aside>
@@ -843,6 +853,7 @@ const PALETTE = ["#2f7ed8", "#e8743b", "#19a979", "#d64e8f", "#8e6cc9",
 const state = {
   nodes: new Map(),        // id -> node object (force-graph keeps x/y on it)
   links: [],               // [{s, t}] canonical links, by id
+  seqLinks: [],            // [{s, t}] denote-sequence links, parent -> child
   selected: null,          // id of the note selected in the page
   hover: null,             // hovered node id
   selectedKw: new Set(),
@@ -852,6 +863,7 @@ const state = {
   kwCount: new Map(),      // keyword -> number of notes
   backlinks: new Map(),    // id -> number of incoming links
   adjacency: new Map(),    // id -> Set of neighbor ids (both directions)
+  seqAdjacency: new Map(), // the same for sequence links
   visible: new Set(),      // ids currently drawn
   matches: new Set(),      // ids matching the search
 };
@@ -859,6 +871,7 @@ const $ = (id) => document.getElementById(id);
 const opts = () => ({
   local: $("local").checked,
   depth: +$("depth").value, missing: $("missing").checked, labels: $("labels").checked,
+  edges: state.seqLinks.length ? $("edges").value : "links",
 });
 const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 
@@ -872,6 +885,15 @@ function reindex() {
     state.adjacency.get(s)?.add(t);
     state.adjacency.get(t)?.add(s);
   }
+  state.seqAdjacency = new Map();
+  for (const { s, t } of state.seqLinks) {
+    if (!state.nodes.has(s) || !state.nodes.has(t)) continue;
+    if (!state.seqAdjacency.has(s)) state.seqAdjacency.set(s, new Set());
+    if (!state.seqAdjacency.has(t)) state.seqAdjacency.set(t, new Set());
+    state.seqAdjacency.get(s).add(t);
+    state.seqAdjacency.get(t).add(s);
+  }
+  $("edges-control").hidden = !state.seqLinks.length;
   state.kwCount = new Map();
   for (const n of state.nodes.values())
     for (const k of n.keywords) state.kwCount.set(k, (state.kwCount.get(k) || 0) + 1);
@@ -907,9 +929,17 @@ function passesFilters(n) {
   return true;
 }
 
+function neighbors(id) {
+  const e = opts().edges;
+  const links = e === "sequence" ? [] : [...(state.adjacency.get(id) || [])];
+  const seq = e === "links" ? [] : [...(state.seqAdjacency.get(id) || [])];
+  return links.concat(seq);
+}
+
 function computeVisible() {
   const o = opts();
-  const base = new Set([...state.nodes.values()].filter(passesFilters).map((n) => n.id));
+  const base = new Set([...state.nodes.values()].filter(passesFilters)
+    .filter((n) => o.edges !== "sequence" || state.seqAdjacency.has(n.id)).map((n) => n.id));
   if (state.selected && !base.has(state.selected)) state.selected = null;
   if (o.local && state.selected) {
     const seen = new Set([state.selected]);
@@ -917,7 +947,7 @@ function computeVisible() {
     for (let d = 0; d < o.depth; d++) {
       const next = [];
       for (const id of frontier)
-        for (const m of state.adjacency.get(id) || [])
+        for (const m of neighbors(id))
           if (base.has(m) && !seen.has(m)) { seen.add(m); next.push(m); }
       frontier = next;
     }
@@ -973,10 +1003,16 @@ let fitPending = false;   // frame the visible notes once the layout settles
 function render() {
   computeVisible();
   computeMatches();
+  const e = opts().edges;
   const nodes = [...state.visible].map((id) => state.nodes.get(id));
-  const links = state.links
+  const shown = (kind, list) => list
     .filter(({ s, t }) => state.visible.has(s) && state.visible.has(t))
-    .map(({ s, t }) => ({ source: s, target: t }));
+    .map(({ s, t }) => ({ source: s, target: t, kind }));
+  const links = (e === "sequence" ? [] : shown("link", state.links))
+    .concat(e === "links" ? [] : shown("sequence", state.seqLinks));
+  // Sequences cannot loop, so with only them shown the notes form a tree.
+  const dag = e === "sequence" ? "td" : null;
+  if (Graph.dagMode() !== dag) { Graph.dagMode(dag); fitPending = true; }
   Graph.graphData({ nodes, links });
   renderKeywords();
   renderDetails();
@@ -986,6 +1022,7 @@ function render() {
 function updateCounts() {
   const notes = [...state.nodes.values()].filter((n) => !n.missing).length;
   $("counts").textContent = `${state.visible.size} shown · ${notes} notes · ${state.links.length} links` +
+    (state.seqLinks.length ? ` · ${state.seqLinks.length} sequence links` : "") +
     (opts().local && !state.selected ? " · select a note for the Local view" : "");
 }
 
@@ -1031,6 +1068,18 @@ function renderDetails() {
   $("d-out-title").textContent = `Links to (${out.length})`;
   $("d-in-title").textContent = `Linked from (${inc.length})`;
   for (const [list, ids] of [["d-out", out], ["d-in", inc]]) {
+    const ul = $(list); ul.textContent = "";
+    if (!ids.length) {
+      const li = document.createElement("li"); li.className = "d-empty"; li.textContent = "none";
+      ul.append(li);
+    }
+    for (const x of ids.sort(byTitle)) ul.append(noteButton(x));
+  }
+  const parent = state.seqLinks.filter((l) => l.t === id).map((l) => l.s);
+  const children = state.seqLinks.filter((l) => l.s === id).map((l) => l.t);
+  $("d-seq").hidden = !parent.length && !children.length;
+  $("d-seq-children-title").textContent = `Sequence children (${children.length})`;
+  for (const [list, ids] of [["d-seq-parent", parent], ["d-seq-children", children]]) {
     const ul = $(list); ul.textContent = "";
     if (!ids.length) {
       const li = document.createElement("li"); li.className = "d-empty"; li.textContent = "none";
@@ -1142,8 +1191,11 @@ function initGraph() {
       ctx.fillStyle = color; ctx.beginPath();
       ctx.arc(n.x, n.y, radius(n) + 2, 0, 2 * Math.PI); ctx.fill();
     })
-    .linkColor((l) => (touchesActive(l) ? css("--link-hi") : css("--link")))
-    .linkWidth((l) => (touchesActive(l) ? 1.6 : 0.6))
+    .linkColor((l) => l.kind === "sequence"
+      ? (touchesActive(l) ? css("--seq-hi") : css("--seq"))
+      : (touchesActive(l) ? css("--link-hi") : css("--link")))
+    .linkWidth((l) => (touchesActive(l) ? 1.6 : l.kind === "sequence" ? 1 : 0.6))
+    .dagLevelDistance(40)
     .linkDirectionalArrowLength(3)
     .linkDirectionalArrowRelPos(1)
     .onNodeHover((n) => { state.hover = n ? n.id : null; $("graph").style.cursor = n ? "pointer" : ""; })
@@ -1325,6 +1377,7 @@ const handlers = {
     }
     state.nodes = fresh;
     state.links = msg.data.links.map((l) => ({ s: l.source, t: l.target }));
+    state.seqLinks = (msg.data.sequenceLinks || []).map((l) => ({ s: l.source, t: l.target }));
     // Files may have changed while the page was away: fetch texts again.
     for (const id of [...reader.texts.keys()]) invalidateText(id);
     reader.pending.clear();
@@ -1344,6 +1397,10 @@ const handlers = {
     state.nodes.delete(msg.id);
     state.links = state.links.filter((l) => l.s !== msg.id && l.t !== msg.id);
     if (state.selected === msg.id) state.selected = null;
+    reindex(); render();
+  },
+  "sequence-links"(msg) {
+    state.seqLinks = msg.links.map((l) => ({ s: l.source, t: l.target }));
     reindex(); render();
   },
   "note-text"(msg) {
@@ -1418,7 +1475,7 @@ function refilter() {
   fitPending = true; render();
   setTimeout(() => Graph.zoomToFit(400, 60), 50);   // frame now; refine when the layout settles
 }
-for (const id of ["local", "depth", "missing"]) $(id).addEventListener("change", refilter);
+for (const id of ["local", "depth", "missing", "edges"]) $(id).addEventListener("change", refilter);
 $("labels").addEventListener("change", redraw);
 $("clear-kw").addEventListener("click", () => { state.selectedKw.clear(); refilter(); });
 $("clear-sel").addEventListener("click", () => select(null));

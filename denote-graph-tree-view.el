@@ -481,13 +481,22 @@ shown in full under another parent, as \"(originally in: ...)\" says.
 
 ;;;; Following changes to notes
 
+(defvar denote-graph-tree-view--refresh-timer nil
+  "Timer of the pending refresh of the tree buffer.")
+
 (defun denote-graph-tree-view--refresh-later (&rest _)
-  "Refresh the tree buffer soon, if there is one."
+  "Refresh the tree buffer soon, if there is one.
+Changes in quick succession, as when many notes are renamed, give one
+refresh."
   (when (get-buffer denote-graph-tree-view-buffer-name)
-    (run-at-time 0.1 nil #'denote-graph-tree-view--refresh-now)))
+    (when (timerp denote-graph-tree-view--refresh-timer)
+      (cancel-timer denote-graph-tree-view--refresh-timer))
+    (setq denote-graph-tree-view--refresh-timer
+          (run-at-time 0.1 nil #'denote-graph-tree-view--refresh-now))))
 
 (defun denote-graph-tree-view--refresh-now ()
-  "Refresh the tree buffer, updating the cache for saved notes first."
+  "Refresh the tree buffer."
+  (setq denote-graph-tree-view--refresh-timer nil)
   (when-let* ((buf (get-buffer denote-graph-tree-view-buffer-name)))
     (with-current-buffer buf
       (dolist (win (or (get-buffer-window-list buf nil t) (list nil)))
@@ -495,35 +504,11 @@ shown in full under another parent, as \"(originally in: ...)\" says.
             (with-selected-window win (denote-graph-tree-view-refresh))
           (denote-graph-tree-view-refresh))))))
 
-(defun denote-graph-tree-view--after-save ()
-  "Update the cache for a saved note, then refresh the tree buffer."
-  (when (and buffer-file-name
-             (get-buffer denote-graph-tree-view-buffer-name)
-             (denote-file-is-in-denote-directory-p buffer-file-name)
-             (denote-file-has-denoted-filename-p buffer-file-name))
-    (denote-data-write-entry buffer-file-name)
-    (denote-graph-tree-view--refresh-later)))
-
-(defun denote-graph-tree-view--after-rename (old-id id _title _keywords _signature path)
-  "Update the cache after a rename from OLD-ID to ID at PATH, then refresh."
-  (when (get-buffer denote-graph-tree-view-buffer-name)
-    (unless (equal old-id id) (remhash old-id denote-data))
-    (when (file-exists-p path) (denote-data-write-entry path))
-    (denote-graph-tree-view--refresh-later)))
-
-(defun denote-graph-tree-view--after-new (_id _signature _title _keywords path)
-  "Add the new note at PATH to the cache, then refresh."
-  (when (get-buffer denote-graph-tree-view-buffer-name)
-    (run-at-time 0 nil (lambda ()
-                         (when (file-exists-p path) (denote-data-write-entry path))
-                         (denote-graph-tree-view--refresh-later)))))
-
 (defun denote-graph-tree-view--hooks (add)
-  "Add the hooks that keep the tree buffer current if ADD, else remove them."
-  (let ((fn (if add #'add-hook #'remove-hook)))
-    (funcall fn 'after-save-hook #'denote-graph-tree-view--after-save)
-    (funcall fn 'denote-after-rename-functions #'denote-graph-tree-view--after-rename)
-    (funcall fn 'denote-new-note-functions #'denote-graph-tree-view--after-new)))
+  "If ADD, refresh the tree buffer after each change to `denote-data'; else stop."
+  (if add
+      (add-hook 'denote-data-after-change-functions #'denote-graph-tree-view--refresh-later)
+    (remove-hook 'denote-data-after-change-functions #'denote-graph-tree-view--refresh-later)))
 
 (defun denote-graph-tree-view--killed ()
   "Remove the hooks when the tree buffer is killed."

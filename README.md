@@ -9,6 +9,9 @@ notes, built on the in-memory cache of
   save, create or rename a note in Emacs, the graph updates. Selecting,
   filtering and searching happen in the page, which never controls
   Emacs. The page works with no internet connection.
+- **Sequences**: if you use
+  [denote-sequence](https://github.com/protesilaos/denote-sequence),
+  the graph can also show each note's place in its sequence.
 - **A tree of notes** built from links, as with index notes: in the
   minibuffer, to find a note by drilling down, or in a foldable buffer.
 
@@ -21,6 +24,14 @@ notes, built on the in-memory cache of
   archive yet, so install it from its repository (see below).
 - The [websocket](https://elpa.gnu.org/packages/websocket.html)
   package from GNU ELPA, for the browser graph.
+- Optional: [denote-sequence](https://github.com/protesilaos/denote-sequence),
+  to show sequences in the graph. It needs the function
+  `denote-sequence-infer-parent`; without it, the graph shows links
+  only.
+
+denote-graph turns on `denote-data-mode` when it needs the cache, and
+waits for the first build to finish. The mode keeps the cache current
+as you save, create and rename notes.
 
 ## Installation
 
@@ -188,6 +199,11 @@ Without use-package, the equivalent is:
   strict: a note that does not match is hidden, even if it is
   selected (the selection is then cleared). Colors follow the ten most
   common keywords.
+- **Show** appears when some notes belong to a sequence. *Links*
+  shows the links between notes; *Sequences* shows only the notes in
+  a sequence, as trees from parent to child; *Both* shows both kinds
+  of edge, sequence edges in their own color. The side panel of a
+  note in a sequence lists its sequence parent and children.
 - **Missing** shows links to identifiers that have no file, as dashed
   circles.
 - After changing a filter, the notes move for a few seconds while the
@@ -205,7 +221,9 @@ Without use-package, the equivalent is:
 ### Live updates
 
 The page updates without a reload when you save a note, create one
-with `denote`, or rename one. Deleting a file outside Denote is not
+with `denote`, or rename one, including a change of signature that
+moves a note in its sequence. The updates come from
+`denote-data-after-change-functions`. Deleting a file outside Denote is not
 detected yet; run `C-u M-x denote-graph-refresh`.
 
 ## The tree of notes (in the minibuffer)
@@ -378,8 +396,10 @@ never read, so the page cannot cause a passphrase prompt.
 - `denote-graph-core.el`: data layer. Turns the Denote cache into
   nodes, links, a backlink index and the tree of notes. No display
   code.
-- `denote-graph-server.el`: websocket server, hooks for live updates,
-  and the browser commands.
+- `denote-graph-server.el`: websocket server, live updates, and the
+  browser commands.
+- `denote-graph-sequence.el`: the links between parents and children
+  in sequences, using denote-sequence.
 - `index.html`: template for the page; Emacs writes the real page to a
   temporary file. Opening it directly does not work.
 - `denote-graph-tree.el`: the tree of notes in the minibuffer.
