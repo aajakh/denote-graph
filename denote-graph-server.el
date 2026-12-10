@@ -290,7 +290,7 @@ belong to a previous `denote-directory'."
   (interactive "P")
   (cond
    (full
-    (denote-data-write-all nil :force))
+    (denote-data-write-all :force))
    (denote-graph--clients
     (denote-graph--broadcast (denote-graph--graph-message))))
   (unless denote-graph--clients
