@@ -1010,6 +1010,12 @@ function render() {
     .map(({ s, t }) => ({ source: s, target: t, kind }));
   const links = (e === "sequence" ? [] : shown("link", state.links))
     .concat(e === "links" ? [] : shown("sequence", state.seqLinks));
+  // Edges between the same two notes would be drawn on top of each other:
+  // keep a sequence edge straight and bend the links around it.
+  const pair = (l) => (l.source < l.target ? l.source + " " + l.target : l.target + " " + l.source);
+  const perPair = new Map();
+  for (const l of links) perPair.set(pair(l), (perPair.get(pair(l)) || 0) + 1);
+  for (const l of links) l.curvature = l.kind === "link" && perPair.get(pair(l)) > 1 ? 0.3 : 0;
   // Sequences cannot loop, so with only them shown the notes form a tree.
   const dag = e === "sequence" ? "td" : null;
   if (Graph.dagMode() !== dag) { Graph.dagMode(dag); fitPending = true; }
@@ -1196,6 +1202,7 @@ function initGraph() {
       : (touchesActive(l) ? css("--link-hi") : css("--link")))
     .linkWidth((l) => (touchesActive(l) ? 1.6 : l.kind === "sequence" ? 1 : 0.6))
     .dagLevelDistance(40)
+    .linkCurvature("curvature")
     .linkDirectionalArrowLength(3)
     .linkDirectionalArrowRelPos(1)
     .onNodeHover((n) => { state.hover = n ? n.id : null; $("graph").style.cursor = n ? "pointer" : ""; })
