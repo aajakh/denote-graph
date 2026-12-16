@@ -485,10 +485,12 @@ shown in full under another parent, as \"(originally in: ...)\" says.
   "Timer of the pending refresh of the tree buffer.")
 
 (defun denote-graph-tree-view--refresh-later (&rest _)
-  "Refresh the tree buffer soon, if there is one.
+  "Refresh the tree buffer soon if its `denote-directories' are the current ones.
 Changes in quick succession, as when many notes are renamed, give one
 refresh."
-  (when (get-buffer denote-graph-tree-view-buffer-name)
+  (when-let* ((buf (get-buffer denote-graph-tree-view-buffer-name))
+              (_ (equal (denote-directories)
+                        (with-current-buffer buf (denote-directories)))))
     (when (timerp denote-graph-tree-view--refresh-timer)
       (cancel-timer denote-graph-tree-view--refresh-timer))
     (setq denote-graph-tree-view--refresh-timer
@@ -522,11 +524,13 @@ refresh."
 See `denote-graph-tree-view-mode' for the keys."
   (interactive)
   (denote-graph--ensure-cache)
-  (let ((buf (get-buffer-create denote-graph-tree-view-buffer-name)))
+  (let ((buf (get-buffer-create denote-graph-tree-view-buffer-name))
+        (directories (denote-directories)))
     (with-current-buffer buf
       (unless (derived-mode-p 'denote-graph-tree-view-mode)
         (denote-graph-tree-view-mode)
         (add-hook 'kill-buffer-hook #'denote-graph-tree-view--killed nil t))
+      (setq-local denote-directory directories)
       (widen)
       (setq denote-graph-tree-view--narrowed nil
             denote-graph-tree-view--saved-folds nil)

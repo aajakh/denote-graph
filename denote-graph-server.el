@@ -281,10 +281,22 @@ Use `denote-graph-open' to open the page."
     (denote-graph--stop)))
 
 ;;;###autoload
+(defun denote-graph--use-current-directories ()
+  "Make the pages show the current `denote-directories', such as a silo."
+  (unless (equal (denote-directories) denote-graph--directories)
+    (denote-graph--ensure-cache)
+    (setq denote-graph--directories (denote-directories))
+    (when denote-graph--clients
+      (denote-graph--broadcast (denote-graph--graph-message)))))
+
 (defun denote-graph-open ()
-  "Open the Denote graph in the browser, starting the server if needed."
+  "Open the Denote graph of the current `denote-directories' in the browser.
+Start the server if needed.  Pages that are already open switch to
+these directories."
   (interactive)
-  (unless denote-graph-mode (denote-graph-mode 1))
+  (if denote-graph-mode
+      (denote-graph--use-current-directories)
+    (denote-graph-mode 1))
   (browse-url-of-file (denote-graph--write-page)))
 
 ;;;###autoload
