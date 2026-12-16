@@ -305,7 +305,7 @@ another window."
   "Show the note on the current line in another window; stay in the tree."
   (interactive)
   (let ((id (or (denote-graph-tree-view--id-at) (user-error "No note on this line"))))
-    (when-let* ((entry (gethash id denote-data))
+    (when-let* ((entry (denote-data-get id))
                 (file (denote-data-entry-path entry)))
       (unless (file-exists-p file)
         (user-error "The file for this note no longer exists; press g"))
@@ -359,7 +359,7 @@ When the buffer is narrowed, count from its top line."
    (list (completing-read
           "Show notes with keyword: "
           (let (kws)
-            (maphash (lambda (_ e) (setq kws (append (denote-graph--keywords e) kws))) denote-data)
+            (maphash (lambda (_ e) (setq kws (append (denote-graph--keywords e) kws))) (denote-graph--data))
             (sort (delete-dups kws) #'string<))
           nil t)))
   (outline-hide-sublevels (+ (denote-graph-tree-view--base) 1))

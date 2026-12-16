@@ -68,6 +68,7 @@ note; with this option the graph follows, through
 (defvar denote-graph--clients nil "Websockets that sent a valid `hello'.")
 (defvar denote-graph--token nil "Token the page must send in `hello'.")
 (defvar denote-graph--page nil "Temporary file holding the page.")
+(defvar denote-graph--directories nil "The `denote-directories' the pages show.")
 
 ;;;; Sending
 
@@ -123,7 +124,8 @@ note; with this option the graph follows, through
 
 (defun denote-graph--on-message (ws frame)
   "Handle FRAME received on websocket WS."
-  (let* ((message (condition-case nil
+  (let* ((denote-directory denote-graph--directories)
+         (message (condition-case nil
                       (json-parse-string (websocket-frame-text frame)
                                          :object-type 'alist :null-object nil)
                     (error nil)))
@@ -160,11 +162,13 @@ note; with this option the graph follows, through
 (defun denote-graph--after-change (id)
   "Send the change of note ID in `denote-data' to every page.
 If ID is nil, all of `denote-data' changed, so send the whole graph.
+Ignore changes for other `denote-directories', such as a silo.
 This is for `denote-data-after-change-functions'."
-  (when (and denote-graph-update-on-save denote-graph--clients)
+  (when (and denote-graph-update-on-save denote-graph--clients
+             (equal (denote-directories) denote-graph--directories))
     (cond
      ((null id)
-      (when denote-data-write-all-called-p
+      (when (denote-graph--data)
         (denote-graph--broadcast (denote-graph--graph-message))))
      ((denote-data-get id)
       (denote-graph--send-update id)
@@ -236,8 +240,9 @@ loads nothing from the network."
                                (emacs-pid) (random most-positive-fixnum))))
 
 (defun denote-graph--start ()
-  "Start the server."
+  "Start the server for the current `denote-directories'."
   (denote-graph--ensure-cache)
+  (setq denote-graph--directories (denote-directories))
   (setq denote-graph--token (denote-graph--random-token)
         denote-graph--clients nil)
   (setq denote-graph--server
@@ -258,6 +263,7 @@ loads nothing from the network."
         denote-graph--clients nil
         denote-graph--token nil
         denote-graph--page nil
+        denote-graph--directories nil
         denote-graph--sequence-links nil))
 
 ;;;###autoload
@@ -288,11 +294,12 @@ With prefix argument FULL, have `denote-data-write-all' read all files
 again first.  This drops entries for files that were deleted or that
 belong to a previous `denote-directory'."
   (interactive "P")
-  (cond
-   (full
-    (denote-data-write-all :force))
-   (denote-graph--clients
-    (denote-graph--broadcast (denote-graph--graph-message))))
+  (let ((denote-directory (or denote-graph--directories denote-directory)))
+    (cond
+     (full
+      (denote-data-write-all :force))
+     (denote-graph--clients
+      (denote-graph--broadcast (denote-graph--graph-message)))))
   (unless denote-graph--clients
     (message "No graph page is connected")))
 

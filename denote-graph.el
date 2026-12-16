@@ -6,7 +6,7 @@
 ;; Maintainer: AAjakh
 ;; URL: https://github.com/aajakh/denote-graph
 ;; Version: 0.1.0
-;; Package-Requires: ((emacs "28.1") (denote "4.3") (denote-data "0") (websocket "1.15"))
+;; Package-Requires: ((emacs "28.1") (denote "4.3") (denote-data "0.1.0") (websocket "1.15"))
 ;; Keywords: hypermedia, outlines, files
 
 ;; This file is NOT part of GNU Emacs.

@@ -57,18 +57,22 @@ differently.  If nil, those links are left out of the graph."
 
 ;;;; Cache access
 
+(defun denote-graph--data ()
+  "Return the `denote-data' hash table for `denote-directories', or nil."
+  (gethash (denote-directories) denote-data))
+
 (defun denote-graph--ensure-cache ()
   "Turn on `denote-data-mode' if needed and wait until `denote-data' is built.
 The mode builds the cache and keeps it current; this package only reads
 it."
   (unless denote-data-mode
     (denote-data-mode 1))
-  (unless denote-data-write-all-called-p
+  (unless (denote-graph--data)
     (message "Waiting for `denote-data-mode' to build the cache...")
     (with-timeout (300 (user-error "The Denote cache took too long to build"))
-      (while (and denote-data-mode (not denote-data-write-all-called-p))
+      (while (and denote-data-mode (not (denote-graph--data)))
         (accept-process-output nil 0.1)))
-    (unless denote-data-write-all-called-p
+    (unless (denote-graph--data)
       (user-error "The Denote cache could not be built; see the *Messages* buffer"))
     (message "Waiting for `denote-data-mode' to build the cache...done")))
 
@@ -107,11 +111,12 @@ it."
 Self-links and duplicate links are dropped.  Links to identifiers
 without a file follow `denote-graph-include-missing'."
   (denote-graph--ensure-cache)
-  (let ((nodes (make-hash-table :test #'equal :size (hash-table-count denote-data)))
-        (backlinks (make-hash-table :test #'equal))
-        (links nil))
+  (let* ((data (denote-graph--data))
+         (nodes (make-hash-table :test #'equal :size (hash-table-count data)))
+         (backlinks (make-hash-table :test #'equal))
+         (links nil))
     (maphash (lambda (id entry) (puthash id (denote-graph--node entry) nodes))
-             denote-data)
+             data)
     (maphash
      (lambda (source entry)
        (dolist (target (delete-dups (copy-sequence (denote-data-entry-links entry))))
@@ -122,7 +127,7 @@ without a file follow `denote-graph-include-missing'."
                  (puthash target (denote-graph--missing-node target) nodes))
                (push (cons source target) links)
                (push source (gethash target backlinks)))))))
-     denote-data)
+     data)
     (denote-graph--create :nodes nodes :links links :backlinks backlinks)))
 
 ;;;; Queries
@@ -137,7 +142,7 @@ without a file follow `denote-graph-include-missing'."
 
 (defun denote-graph-forward-links-of (id)
   "Return identifiers that note ID links to, from the Denote cache."
-  (when-let* ((entry (gethash id denote-data)))
+  (when-let* ((entry (denote-data-get id)))
     (denote-data-entry-links entry)))
 
 (defun denote-graph-neighborhood (graph id depth)
@@ -180,11 +185,11 @@ NODE is the node alist, LINKS the list of (ID . TARGET) outgoing
 links, and MISSING a list of placeholder nodes for targets with no
 file, following `denote-graph-include-missing'.  This reads one
 cache entry, so it is cheap enough to call on every save."
-  (when-let* ((entry (gethash id denote-data)))
+  (when-let* ((entry (denote-data-get id)))
     (let ((links nil) (missing nil))
       (dolist (target (delete-dups (copy-sequence (denote-data-entry-links entry))))
         (unless (equal id target)
-          (let ((exists (gethash target denote-data)))
+          (let ((exists (denote-data-get target)))
             (when (or exists denote-graph-include-missing)
               (unless exists (push (denote-graph--missing-node target) missing))
               (push (cons id target) links)))))
@@ -246,7 +251,7 @@ The value is an alist with these keys:
 The file is found through the Denote cache and must be inside the
 variable `denote-directory'.  It is read literally: no decryption,
 decompression or other file handlers run, so reading never prompts."
-  (let* ((entry (and (stringp id) (gethash id denote-data)))
+  (let* ((entry (and (stringp id) (denote-data-get id)))
          (file (and entry (denote-data-entry-path entry))))
     (cond
      ((not (and file (file-regular-p file) (file-readable-p file)))
@@ -337,7 +342,7 @@ notes linking to ID (missing notes and links to itself not counted)."
 
 (defun denote-graph--note-keywords (id)
   "Return the keywords of note ID as a list of strings."
-  (when-let* ((entry (gethash id denote-data)))
+  (when-let* ((entry (denote-data-get id)))
     (denote-graph--keywords entry)))
 
 (defun denote-graph--has-keyword-p (id keywords)
@@ -379,7 +384,7 @@ then rank by `denote-graph-hierarchy-rank'; ties go to the oldest."
 
 (defun denote-graph--title-of (id)
   "Return the title of note ID from the Denote cache, or ID."
-  (or (when-let* ((entry (gethash id denote-data)))
+  (or (when-let* ((entry (denote-data-get id)))
         (denote-data-entry-title entry))
       id))
 
@@ -413,7 +418,8 @@ down, saying for each level whether that ancestor (and finally the
 entry itself) is the last child of its parent; it is what tree
 drawing needs."
   (denote-graph--ensure-cache)
-  (let ((linkers (make-hash-table :test #'equal))
+  (let ((data (denote-graph--data))
+        (linkers (make-hash-table :test #'equal))
         (kids (make-hash-table :test #'equal))
         (parent (make-hash-table :test #'equal))
         (children (make-hash-table :test #'equal))
@@ -428,13 +434,13 @@ drawing needs."
        (when (denote-graph--has-keyword-p source denote-graph-hierarchy-excluded-keywords)
          (puthash source t excluded))
        (dolist (target (delete-dups (copy-sequence (denote-data-entry-links entry))))
-         (when (and (not (equal source target)) (gethash target denote-data))
+         (when (and (not (equal source target)) (gethash target data))
            (cl-incf (gethash source outgoing 0))
            (cl-incf (gethash target backlinks 0))
            (unless (gethash source excluded)
              (push source (gethash target linkers))
              (push target (gethash source kids))))))
-     denote-data)
+     data)
     ;; One main parent each.
     (let ((denote-graph-hierarchy--counts (cons outgoing backlinks)))
       (dolist (id ids)

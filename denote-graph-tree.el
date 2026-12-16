@@ -128,7 +128,7 @@ the top, whether that note is its parent's last child."
 
 (defun denote-graph-tree--keywords-text (id)
   "Return the keywords of note ID as in a file name, or an empty string."
-  (let* ((entry (gethash id denote-data))
+  (let* ((entry (denote-data-get id))
          (kws (and denote-graph-tree-show-keywords entry (denote-data-entry-keywords entry))))
     (if (and kws (not (string-empty-p kws)))
         (propertize (concat "  _" kws) 'face 'denote-graph-tree-keywords)
@@ -404,7 +404,7 @@ Return the chosen note's identifier."
 
 (defun denote-graph-tree--visit (id)
   "Visit the note with identifier ID."
-  (let ((file (when-let* ((entry (gethash id denote-data))) (denote-data-entry-path entry))))
+  (let ((file (when-let* ((entry (denote-data-get id))) (denote-data-entry-path entry))))
     (unless (and file (file-exists-p file))
       (user-error "The file for this note no longer exists; try C-u M-x denote-graph-refresh"))
     (funcall (or denote-graph-tree-open-function
