@@ -58,12 +58,12 @@
 
 (unless (require 'denote nil t)
   (denote-graph-build--fail
-   "Denote is not installed.  Install it from its main branch:
-  M-x package-vc-install RET https://github.com/protesilaos/denote RET"))
+   "Denote is not installed.  Install it with:
+  M-x package-install RET denote RET"))
 (unless (require 'denote-data nil t)
   (denote-graph-build--fail
    "the denote-data package is not installed.  Install it with:
-  M-x package-vc-install RET https://github.com/protesilaos/denote-data RET"))
+  M-x package-install RET denote-data RET"))
 (unless (require 'websocket nil t)
   (denote-graph-build--fail
    "the websocket package is not installed.  Install it from GNU ELPA:

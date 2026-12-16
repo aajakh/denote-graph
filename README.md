@@ -19,15 +19,16 @@ notes, built on the in-memory cache of
 
 - Emacs 28.1 or later.
 - Denote 4.3 or later.
-- The [denote-data](https://github.com/protesilaos/denote-data)
-  package, which keeps Denote's data in memory. It is not in a package
-  archive yet, so install it from its repository (see below).
-- The [websocket](https://elpa.gnu.org/packages/websocket.html)
-  package from GNU ELPA, for the browser graph.
-- Optional: [denote-sequence](https://github.com/protesilaos/denote-sequence),
-  to show sequences in the graph. It needs the function
-  `denote-sequence-infer-parent`; without it, the graph shows links
-  only.
+- [denote-data](https://elpa.gnu.org/packages/denote-data.html) 0.1.1
+  or later, from GNU ELPA, which keeps Denote's data in memory.
+- [websocket](https://elpa.gnu.org/packages/websocket.html), from GNU
+  ELPA, for the browser graph.
+- Optional: [denote-sequence](https://elpa.gnu.org/packages/denote-sequence.html)
+  0.4.0 or later, from GNU ELPA, to show sequences in the graph.
+  Without it, the graph shows links only.
+
+All of these are on GNU ELPA, so Emacs installs them for you when you
+install denote-graph (denote-sequence excepted, as it is optional).
 
 denote-graph turns on `denote-data-mode` when it needs the cache, and
 waits for the first build to finish. The mode keeps the cache current
@@ -35,13 +36,18 @@ as you save, create and rename notes.
 
 ## Installation
 
-First install the dependencies, once:
+Denote, denote-data and websocket come from GNU ELPA and are installed
+with denote-graph. To install them yourself first, or to add
+denote-sequence:
 
 ```
-M-x package-install RET denote RET
-M-x package-vc-install RET https://github.com/protesilaos/denote-data RET
+M-x package-install RET denote-data RET
 M-x package-install RET websocket RET
+M-x package-install RET denote-sequence RET
 ```
+
+Installing denote-data also installs Denote. If `package-install` does
+not find a package, run `M-x package-refresh-contents` first.
 
 ### With use-package, from GitHub (Emacs 30 or later)
 
