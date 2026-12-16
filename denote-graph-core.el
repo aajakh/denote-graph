@@ -57,25 +57,19 @@ differently.  If nil, those links are left out of the graph."
 
 ;;;; Cache access
 
-(defun denote-graph--data ()
-  "Return the `denote-data' hash table for `denote-directories', or nil."
-  (gethash (denote-directories) denote-data))
-
 (defun denote-graph--ensure-cache ()
   "Turn on `denote-data-mode' if needed and wait until `denote-data' is built.
 The mode builds the cache and keeps it current; this package only reads
 it."
   (unless denote-data-mode
     (denote-data-mode 1))
-  (unless (denote-graph--data)
+  (unless (denote-data-get-current-table)
     (message "Waiting for `denote-data-mode' to build the cache...")
     (with-timeout (300 (user-error "The Denote cache took too long to build"))
-      (while (and (not (denote-graph--data))
+      (while (and (not (denote-data-get-current-table))
                   (process-live-p denote-data-write-all-asynchronous-process))
         (accept-process-output nil 0.1)))
-    (unless (denote-graph--data)
-      (denote-data-write-all))
-    (unless (denote-graph--data)
+    (unless (denote-data-get-current-table :build)
       (user-error "The Denote cache could not be built; see the *Messages* buffer"))
     (message "Waiting for `denote-data-mode' to build the cache...done")))
 
@@ -114,7 +108,7 @@ it."
 Self-links and duplicate links are dropped.  Links to identifiers
 without a file follow `denote-graph-include-missing'."
   (denote-graph--ensure-cache)
-  (let* ((data (denote-graph--data))
+  (let* ((data (denote-data-get-current-table))
          (nodes (make-hash-table :test #'equal :size (hash-table-count data)))
          (backlinks (make-hash-table :test #'equal))
          (links nil))
@@ -421,7 +415,7 @@ down, saying for each level whether that ancestor (and finally the
 entry itself) is the last child of its parent; it is what tree
 drawing needs."
   (denote-graph--ensure-cache)
-  (let ((data (denote-graph--data))
+  (let ((data (denote-data-get-current-table))
         (linkers (make-hash-table :test #'equal))
         (kids (make-hash-table :test #'equal))
         (parent (make-hash-table :test #'equal))

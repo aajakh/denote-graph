@@ -168,7 +168,7 @@ This is for `denote-data-after-change-functions'."
              (equal (denote-directories) denote-graph--directories))
     (cond
      ((null id)
-      (when (denote-graph--data)
+      (when (denote-data-get-current-table)
         (denote-graph--broadcast (denote-graph--graph-message))))
      ((denote-data-get id)
       (denote-graph--send-update id)

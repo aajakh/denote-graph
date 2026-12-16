@@ -359,7 +359,7 @@ When the buffer is narrowed, count from its top line."
    (list (completing-read
           "Show notes with keyword: "
           (let (kws)
-            (maphash (lambda (_ e) (setq kws (append (denote-graph--keywords e) kws))) (denote-graph--data))
+            (maphash (lambda (_ e) (setq kws (append (denote-graph--keywords e) kws))) (denote-data-get-current-table))
             (sort (delete-dups kws) #'string<))
           nil t)))
   (outline-hide-sublevels (+ (denote-graph-tree-view--base) 1))
