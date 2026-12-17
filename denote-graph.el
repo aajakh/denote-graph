@@ -5,7 +5,7 @@
 ;; Author: AAjakh
 ;; Maintainer: AAjakh
 ;; URL: https://github.com/aajakh/denote-graph
-;; Version: 0.1.0
+;; Version: 0.2.0
 ;; Package-Requires: ((emacs "28.1") (denote "4.3") (denote-data "0.1.1") (websocket "1.15"))
 ;; Keywords: hypermedia, outlines, files
 
