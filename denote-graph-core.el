@@ -342,9 +342,19 @@ notes linking to ID (missing notes and links to itself not counted)."
   (when-let* ((entry (denote-data-get id)))
     (denote-graph--keywords entry)))
 
+(defun denote-graph--entry-has-keyword-p (entry keywords)
+  "Non-nil if cache ENTRY has one of KEYWORDS."
+  (when-let* ((keywords)
+              (string (denote-data-entry-keywords entry)))
+    (cl-loop for keyword in keywords
+             thereis (string-match-p (concat "\\(?:\\`\\|_\\)" (regexp-quote keyword) "\\(?:_\\|\\'\\)")
+                                     string))))
+
 (defun denote-graph--has-keyword-p (id keywords)
   "Non-nil if note ID has one of KEYWORDS."
-  (and keywords (seq-intersection (denote-graph--note-keywords id) keywords)))
+  (when-let* ((keywords)
+              (entry (denote-data-get id)))
+    (denote-graph--entry-has-keyword-p entry keywords)))
 
 (defun denote-graph-hierarchy-oldest-parent (_id linkers)
   "Return the oldest identifier in LINKERS (Denote identifiers sort by date)."
@@ -354,18 +364,21 @@ notes linking to ID (missing notes and links to itself not counted)."
   "Return the main parent among LINKERS.
 Prefer notes with a keyword in `denote-graph-hierarchy-hub-keywords',
 then rank by `denote-graph-hierarchy-rank'; ties go to the oldest."
-  (let* ((hubs (seq-filter (lambda (l) (denote-graph--has-keyword-p
-                                        l denote-graph-hierarchy-hub-keywords))
-                           linkers))
-         (pool (or hubs linkers))
-         (score (pcase denote-graph-hierarchy-rank
-                  ('outgoing (lambda (l) (car (denote-graph-hierarchy-counts l))))
-                  ('backlinks (lambda (l) (cdr (denote-graph-hierarchy-counts l))))
-                  (_ (lambda (_) 0)))))
-    (car (sort (copy-sequence pool)
-               (lambda (a b)
-                 (let ((sa (funcall score a)) (sb (funcall score b)))
-                   (if (= sa sb) (string< a b) (> sa sb))))))))
+  (let* ((pool (or (cl-remove-if-not
+                    (lambda (l) (denote-graph--has-keyword-p l denote-graph-hierarchy-hub-keywords))
+                    linkers)
+                   linkers))
+         (scores (pcase denote-graph-hierarchy-rank
+                   ('outgoing (car denote-graph-hierarchy--counts))
+                   ('backlinks (cdr denote-graph-hierarchy--counts))))
+         (best nil)
+         (best-score 0))
+    (dolist (l pool best)
+      (let ((score (if scores (gethash l scores 0) 0)))
+        (when (or (null best)
+                  (> score best-score)
+                  (and (= score best-score) (string< l best)))
+          (setq best l best-score score))))))
 
 (cl-defstruct (denote-graph-hierarchy (:constructor denote-graph-hierarchy--create)
                                       (:copier nil))
@@ -385,11 +398,14 @@ then rank by `denote-graph-hierarchy-rank'; ties go to the oldest."
         (denote-data-entry-title entry))
       id))
 
-(defun denote-graph--by-title (a b)
-  "Return non-nil if note A comes before note B, by title then identifier."
-  (let ((ta (downcase (denote-graph--title-of a)))
-        (tb (downcase (denote-graph--title-of b))))
-    (if (string= ta tb) (string< a b) (string< ta tb))))
+(defun denote-graph--sort-by-title (ids titles)
+  "Return IDS sorted by title, then identifier.
+TITLES maps each identifier to its title in lower case."
+  (if (cdr ids)
+      (sort ids (lambda (a b)
+                  (let ((ta (gethash a titles)) (tb (gethash b titles)))
+                    (if (string= ta tb) (string< a b) (string< ta tb)))))
+    ids))
 
 (defun denote-graph-hierarchy (&optional references)
   "Build and return a `denote-graph-hierarchy' of all notes.
@@ -423,12 +439,14 @@ drawing needs."
         (outgoing (make-hash-table :test #'equal))
         (backlinks (make-hash-table :test #'equal))
         (excluded (make-hash-table :test #'equal))
+        (titles (make-hash-table :test #'equal))
         (ids nil) (roots nil) (broken nil))
     ;; Who links to whom.
     (maphash
      (lambda (source entry)
        (push source ids)
-       (when (denote-graph--has-keyword-p source denote-graph-hierarchy-excluded-keywords)
+       (puthash source (downcase (or (denote-data-entry-title entry) source)) titles)
+       (when (denote-graph--entry-has-keyword-p entry denote-graph-hierarchy-excluded-keywords)
          (puthash source t excluded))
        (dolist (target (delete-dups (copy-sequence (denote-data-entry-links entry))))
          (when (and (not (equal source target)) (gethash target data))
@@ -445,15 +463,19 @@ drawing needs."
             (puthash id (funcall denote-graph-hierarchy-parent-function id from) parent)
           (push id roots))))
     ;; Break loops: any note whose chain of parents never reaches a root.
-    (let ((reaches (make-hash-table :test #'equal)))
+    (let ((reaches (make-hash-table :test #'equal))
+          (walk 0))
       (dolist (r roots) (puthash r t reaches))
       (dolist (id (sort (copy-sequence ids) #'string<))
-        (let ((path nil) (cur id) (seen (make-hash-table :test #'equal)))
-          (while (and cur (not (gethash cur reaches)) (not (gethash cur seen)))
-            (puthash cur t seen)
+        (let ((path nil) (cur id))
+          (cl-incf walk)
+          (while (and cur
+                      (not (eq (gethash cur reaches) t))
+                      (not (eql (gethash cur reaches) walk)))
+            (puthash cur walk reaches)
             (push cur path)
             (setq cur (gethash cur parent)))
-          (when (and cur (gethash cur seen))
+          (when (and cur (eql (gethash cur reaches) walk))
             ;; CUR is on a loop: make its oldest member a root.
             (let ((loop (list cur)) (x (gethash cur parent)))
               (while (not (equal x cur))
@@ -466,11 +488,11 @@ drawing needs."
           (dolist (p path) (puthash p t reaches)))))
     ;; Children lists.
     (maphash (lambda (child par) (push child (gethash par children))) parent)
-    (maphash (lambda (par l) (puthash par (sort l #'denote-graph--by-title) children))
+    (maphash (lambda (par l) (puthash par (denote-graph--sort-by-title l titles) children))
              children)
-    (maphash (lambda (par l) (puthash par (sort l #'denote-graph--by-title) kids)) kids)
+    (maphash (lambda (par l) (puthash par (denote-graph--sort-by-title l titles) kids)) kids)
     (maphash (lambda (id l) (puthash id (sort l #'string<) linkers)) linkers)
-    (setq roots (sort roots #'denote-graph--by-title))
+    (setq roots (denote-graph--sort-by-title roots titles))
     ;; Tree order.
     (let ((order nil))
       (cl-labels ((walk (id depth lasts)

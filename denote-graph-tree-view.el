@@ -489,8 +489,8 @@ shown in full under another parent, as \"(originally in: ...)\" says.
 Changes in quick succession, as when many notes are renamed, give one
 refresh."
   (when-let* ((buf (get-buffer denote-graph-tree-view-buffer-name))
-              (_ (equal (denote-directories)
-                        (with-current-buffer buf (denote-directories)))))
+              ((equal (denote-directories)
+                      (with-current-buffer buf (denote-directories)))))
     (when (timerp denote-graph-tree-view--refresh-timer)
       (cancel-timer denote-graph-tree-view--refresh-timer))
     (setq denote-graph-tree-view--refresh-timer
