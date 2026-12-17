@@ -88,7 +88,8 @@ References are not counted."
 
 (defun denote-graph-tree-view--insert (h)
   "Insert the tree of hierarchy H in the current buffer."
-  (let* ((order (denote-graph-hierarchy-order h))
+  (let* ((data (denote-data-get-current-table))
+         (order (denote-graph-hierarchy-order h))
          (parents (denote-graph-hierarchy-parent h))
          (counts (denote-graph-tree-view--counts order)))
     (dotimes (i (length order))
@@ -99,18 +100,18 @@ References are not counted."
         (when (and ref (not (string-empty-p denote-graph-tree-reference-mark)))
           (insert (propertize (concat denote-graph-tree-reference-mark " ")
                                       'face 'denote-graph-tree-lines)))
-        (insert (propertize (denote-graph--title-of id)
+        (insert (propertize (denote-graph--title-of id data)
                             'face (if ref 'denote-graph-tree-view-reference
                                     'denote-graph-tree-view-title)
                             'denote-graph-tree-view-title t
                             'mouse-face 'highlight
                             'help-echo "mouse-1: open this note"))
-        (insert (denote-graph-tree--keywords-text id))
+        (insert (denote-graph-tree--keywords-text id data))
         (cond
          (ref
           (insert (propertize
                    (format "  (originally in: %s)"
-                           (if-let* ((p (gethash id parents))) (denote-graph--title-of p) "the top level"))
+                           (if-let* ((p (gethash id parents))) (denote-graph--title-of p data) "the top level"))
                    'face 'shadow)))
          ((and n denote-graph-tree-view-show-counts)
           (insert (propertize (format "  %d note%s" n (if (= n 1) "" "s")) 'face 'shadow))))

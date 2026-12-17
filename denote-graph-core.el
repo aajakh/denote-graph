@@ -330,6 +330,10 @@ links and backlinks of any note.  The default follows
 (defvar denote-graph-hierarchy--counts nil
   "While building a hierarchy: (OUTGOING . BACKLINKS), two hash tables.")
 
+(defvar denote-graph-hierarchy--hubs nil
+  "While building a hierarchy: hash table of the notes with a hub keyword.
+See `denote-graph-hierarchy-hub-keywords'.")
+
 (defun denote-graph-hierarchy-counts (id)
   "Return (OUTGOING . BACKLINKS) for note ID while a hierarchy is built.
 OUTGOING is the number of notes ID links to, BACKLINKS the number of
@@ -350,12 +354,6 @@ notes linking to ID (missing notes and links to itself not counted)."
              thereis (string-match-p (concat "\\(?:\\`\\|_\\)" (regexp-quote keyword) "\\(?:_\\|\\'\\)")
                                      string))))
 
-(defun denote-graph--has-keyword-p (id keywords)
-  "Non-nil if note ID has one of KEYWORDS."
-  (when-let* ((keywords)
-              (entry (denote-data-get id)))
-    (denote-graph--entry-has-keyword-p entry keywords)))
-
 (defun denote-graph-hierarchy-oldest-parent (_id linkers)
   "Return the oldest identifier in LINKERS (Denote identifiers sort by date)."
   (car (sort (copy-sequence linkers) #'string<)))
@@ -365,7 +363,7 @@ notes linking to ID (missing notes and links to itself not counted)."
 Prefer notes with a keyword in `denote-graph-hierarchy-hub-keywords',
 then rank by `denote-graph-hierarchy-rank'; ties go to the oldest."
   (let* ((pool (or (cl-remove-if-not
-                    (lambda (l) (denote-graph--has-keyword-p l denote-graph-hierarchy-hub-keywords))
+                    (lambda (l) (and denote-graph-hierarchy--hubs (gethash l denote-graph-hierarchy--hubs)))
                     linkers)
                    linkers))
          (scores (pcase denote-graph-hierarchy-rank
@@ -392,9 +390,10 @@ then rank by `denote-graph-hierarchy-rank'; ties go to the oldest."
   (index nil :documentation "Hash table: identifier -> position in ORDER (not references).")
   (broken nil :documentation "Identifiers made roots to break a loop of parents."))
 
-(defun denote-graph--title-of (id)
-  "Return the title of note ID from the Denote cache, or ID."
-  (or (when-let* ((entry (denote-data-get id)))
+(defun denote-graph--title-of (id &optional data)
+  "Return the title of note ID from the Denote cache, or ID.
+DATA is the cache table to use; if nil, look ID up in the current one."
+  (or (when-let* ((entry (if data (gethash id data) (denote-data-get id))))
         (denote-data-entry-title entry))
       id))
 
@@ -439,6 +438,7 @@ drawing needs."
         (outgoing (make-hash-table :test #'equal))
         (backlinks (make-hash-table :test #'equal))
         (excluded (make-hash-table :test #'equal))
+        (hubs (make-hash-table :test #'equal))
         (titles (make-hash-table :test #'equal))
         (ids nil) (roots nil) (broken nil))
     ;; Who links to whom.
@@ -448,6 +448,8 @@ drawing needs."
        (puthash source (downcase (or (denote-data-entry-title entry) source)) titles)
        (when (denote-graph--entry-has-keyword-p entry denote-graph-hierarchy-excluded-keywords)
          (puthash source t excluded))
+       (when (denote-graph--entry-has-keyword-p entry denote-graph-hierarchy-hub-keywords)
+         (puthash source t hubs))
        (dolist (target (delete-dups (copy-sequence (denote-data-entry-links entry))))
          (when (and (not (equal source target)) (gethash target data))
            (cl-incf (gethash source outgoing 0))
@@ -457,7 +459,8 @@ drawing needs."
              (push target (gethash source kids))))))
      data)
     ;; One main parent each.
-    (let ((denote-graph-hierarchy--counts (cons outgoing backlinks)))
+    (let ((denote-graph-hierarchy--counts (cons outgoing backlinks))
+          (denote-graph-hierarchy--hubs hubs))
       (dolist (id ids)
         (if-let* ((from (gethash id linkers)))
             (puthash id (funcall denote-graph-hierarchy-parent-function id from) parent)

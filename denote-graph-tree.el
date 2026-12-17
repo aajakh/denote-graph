@@ -126,9 +126,10 @@ the top, whether that note is its parent's last child."
 (defvar denote-graph-tree--main-parents nil
   "While reading from the whole tree: the hierarchy's main parents.")
 
-(defun denote-graph-tree--keywords-text (id)
-  "Return the keywords of note ID as in a file name, or an empty string."
-  (let* ((entry (denote-data-get id))
+(defun denote-graph-tree--keywords-text (id &optional data)
+  "Return the keywords of note ID as in a file name, or an empty string.
+DATA is the cache table to use; if nil, look ID up in the current one."
+  (let* ((entry (if data (gethash id data) (denote-data-get id)))
          (kws (and denote-graph-tree-show-keywords entry (denote-data-entry-keywords entry))))
     (if (and kws (not (string-empty-p kws)))
         (propertize (concat "  _" kws) 'face 'denote-graph-tree-keywords)
@@ -140,19 +141,20 @@ Each candidate is a note's title, made unique with its identifier
 when titles repeat, followed by its keywords (see
 `denote-graph-tree-show-keywords').  It carries the properties
 `denote-graph-id' and `denote-graph-tree-prefix'."
-  (let ((counts (make-hash-table :test #'equal))
+  (let ((data (denote-data-get-current-table))
+        (counts (make-hash-table :test #'equal))
         (refs 0))
     (dolist (e entries)
       (unless (nth 3 e)
-        (cl-incf (gethash (denote-graph--title-of (car e)) counts 0))))
+        (cl-incf (gethash (denote-graph--title-of (car e) data) counts 0))))
     (mapcar
      (lambda (e)
        (pcase-let* ((`(,id ,_depth ,lasts ,ref) e)
-                    (title (denote-graph--title-of id))
+                    (title (denote-graph--title-of id data))
                     (cand (concat (if (> (gethash title counts 0) 1)
                                       (format "%s  [%s]" title id)
                                     title)
-                                  (denote-graph-tree--keywords-text id)
+                                  (denote-graph-tree--keywords-text id data)
                                   ;; A reference repeats a note; trailing
                                   ;; spaces keep each candidate distinct.
                                   (when ref (propertize (make-string (cl-incf refs) ?\s)
