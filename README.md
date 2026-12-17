@@ -1,5 +1,9 @@
 # denote-graph
 
+![denote-graph in the browser: selecting a note, following a link, searching, filtering by a keyword, and a note saved in Emacs appearing live](docs/demo.gif)
+
+*30 seconds with 100 sample notes. [Watch it as a video](docs/demo.mp4).*
+
 Views of the links between your [Denote](https://protesilaos.com/emacs/denote)
 notes, built on the in-memory cache of
 [denote-data](https://github.com/protesilaos/denote-data):
